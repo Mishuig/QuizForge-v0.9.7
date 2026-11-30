@@ -1,36 +1,51 @@
 # Contributing to QuizForge
 
-Дякуємо за інтерес до проєкту!
+## GitHub Flow
 
-## Як внести зміни
+We use [GitHub Flow](https://docs.github.com/en/get-started/quickstart/github-flow) for development.
 
-1. Форкніть репозиторій
-2. Створіть гілку: `git checkout -b feature/your-feature`
-3. Внесіть зміни
-4. Запустіть тести: `python -m pytest tests/ -v`
-5. Створіть Pull Request
+### Branches
 
-## Стиль коду
+| Branch | Purpose |
+|--------|---------|
+| `main` | Stable, always deployable |
+| `feature/*` | New features |
+| `fix/*` | Bug fixes |
 
-- Python 3.11+
-- Типізація там, де це доречно
-- Коментарі українською або англійською
-- Мінімальні зміни, які вирішують задачу
+### Workflow
 
-## Тести
+```
+1. Create branch from main
+   git checkout -b feature/my-feature main
 
-Перед PR обов'язково:
+2. Make changes and commit
+   git commit -m "feat: add my feature"
 
-```bash
-pip install -r requirements.txt pytest
-python -m pytest tests/ -v
+3. Push and open PR
+   git push -u origin feature/my-feature
+
+4. Review and merge to main
+
+5. Delete feature branch
 ```
 
-## Структура
+### Commit Messages (Conventional Commits)
 
-- `client/` — інтерфейс тестування
-- `admin/` — адмін-панель
-- `core/` — спільна логіка (БД, OTP, звіти)
-- `tests/` — юніт-тести
+| Type | Version bump |
+|------|--------------|
+| `feat:` | MINOR (0.9.7 → 0.10.0) |
+| `fix:` | PATCH (0.9.7 → 0.9.8) |
+| `feat!:` | MAJOR (0.9.7 → 1.0.0) |
+| `docs:`, `style:`, `refactor:`, `test:`, `chore:` | No bump |
 
-Питання та пропозиції — через Issues.
+### Releases
+
+- Tags are created automatically on merge to `main`
+- Format: `v{major}.{minor}.{patch}`
+- Releases include portable builds
+
+### Stable Branches
+
+| Branch | Description |
+|--------|-------------|
+| `stable-v0.9.7` | Last stable release |
