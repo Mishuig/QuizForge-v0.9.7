@@ -2,6 +2,7 @@ name: Portable Windows
 
 on:
   push:
+    branches: [main]
     tags:
       - "v*"
   workflow_dispatch:
@@ -17,6 +18,24 @@ env:
   PYTHON_VERSION: "3.11"
 
 jobs:
+  version:
+    name: Calculate version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.semver.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - id: semver
+        uses: paulhatch/semantic-version@v6
+        with:
+          tag_prefix: "v"
+          major_pattern: "!:|BREAKING CHANGE:"
+          minor_pattern: "feat:"
+          version_format: "${major}.${minor}.${patch}"
+
   test:
     name: Tests
     runs-on: ubuntu-latest
@@ -64,7 +83,7 @@ jobs:
 
   build:
     name: Build portable
-    needs: test
+    needs: [test, version]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -119,20 +138,31 @@ jobs:
       - name: Package portable
         shell: bash
         run: |
-          VERSION="${GITHUB_SHA::7}"
-          NAME="QuizForge-Portable-Windows-${VERSION}"
+          VERSION="${{ needs.version.outputs.version }}"
+          NAME="QuizForge-Portable-Windows-v${VERSION}"
           mkdir -p "$NAME"
           cp dist/QuizForge-Admin.exe dist/QuizForge-Client.exe "$NAME/"
           cp config.json.example "$NAME/config.json" 2>/dev/null || true
           cp README.md FIRST_RUN.md LICENSE "$NAME/" 2>/dev/null || true
           cp -r assets fonts "$NAME/" 2>/dev/null || true
-          echo "$VERSION" > "$NAME/VERSION"
+          echo "v${VERSION}" > "$NAME/VERSION"
           7z a "${NAME}.zip" "$NAME"
           echo "ZIP=${NAME}.zip" >> "$GITHUB_ENV"
 
       - name: Upload portable
         uses: actions/upload-artifact@v4
         with:
-          name: QuizForge-Portable
+          name: QuizForge-Portable-v${{ needs.version.outputs.version }}
           path: QuizForge-Portable-*.zip
           retention-days: 30
+
+      - name: Create tag
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.version.outputs.version }}
+          name: QuizForge v${{ needs.version.outputs.version }}
+          draft: false
+          prerelease: false
+          generate_release_notes: true
+          files: ${{ env.ZIP }}
