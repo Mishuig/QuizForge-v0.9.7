@@ -85,6 +85,8 @@ QComboBox QAbstractItemView {
     border: 1px solid @BORDER@;
     border-radius: 8px;
     selection-background-color: @SELECT@;
+    selection-color: @TEXT@;
+    color: @TEXT@;
     outline: none;
     padding: 4px;
 }
@@ -92,9 +94,16 @@ QComboBox QAbstractItemView::item {
     padding: 8px 12px;
     border-radius: 4px;
     min-height: 24px;
+    color: @TEXT@;
+    background-color: transparent;
 }
 QComboBox QAbstractItemView::item:hover {
     background-color: @ROW_HOVER@;
+    color: @TEXT@;
+}
+QComboBox QAbstractItemView::item:selected {
+    background-color: @SELECT@;
+    color: @TEXT@;
 }
 
 /* ---------- SpinBox стрілки ---------- */
