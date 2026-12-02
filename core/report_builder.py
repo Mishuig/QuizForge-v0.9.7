@@ -28,6 +28,22 @@ from reportlab.platypus import (
 
 from core.db import Database
 
+
+def _optimize_for_pdf(path: Path, max_width: int = 600) -> Path:
+    """Стискає зображення для PDF. Повертає шлях до оптимізованого або оригінал."""
+    try:
+        from PIL import Image as PILImage
+        img = PILImage.open(path)
+        if img.width > max_width:
+            ratio = max_width / img.width
+            img = img.resize((max_width, int(img.height * ratio)), PILImage.LANCZOS)
+        out = path.with_suffix(".pdf.jpg")
+        img.save(out, "JPEG", quality=55, optimize=True, progressive=True)
+        return out
+    except Exception:
+        logger.warning("Не вдалося оптимізувати %s, використовую оригінал", path)
+        return path
+
 logger = logging.getLogger(__name__)
 
 # Кандидати шляхів до шрифту з кирилицею
@@ -420,7 +436,8 @@ def build_report(db: Database, attempt_id: int) -> Path:
         story.append(Paragraph("Скріншоти порушень (до 10)", styles["STHeading"]))
         for v, sh in v_shots:
             try:
-                img = Image(sh["file_path"], width=80 * mm, height=45 * mm, kind="proportional")
+                opt_path = _optimize_for_pdf(Path(sh["file_path"]))
+                img = Image(str(opt_path), width=80 * mm, height=45 * mm, kind="proportional")
                 story.append(img)
                 story.append(
                     Paragraph(
