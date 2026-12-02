@@ -171,9 +171,12 @@ QTableWidget, QTableView {
     border: 1px solid @BORDER@;
     border-radius: 12px;
     selection-background-color: @SELECT@;
+    selection-color: @TEXT@;
     outline: none;
 }
 QTableWidget::item { padding: 8px 12px; border-bottom: 1px solid @ROW_LINE@; }
+QTableWidget::item:selected { background-color: @SELECT@; color: @TEXT@; }
+QTableWidget::item:hover { background-color: @ROW_HOVER@; }
 QHeaderView::section {
     background: transparent;
     color: @MUTED@;

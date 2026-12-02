@@ -151,6 +151,24 @@ def build_report(db: Database, attempt_id: int) -> Path:
             (attempt_id,),
         )
     }
+    # Резолвимо option IDs → текст
+    import json
+    options_map = {}
+    for q in questions:
+        opts = db.fetchall("SELECT id, text FROM options WHERE question_id = ?", (q["id"],))
+        options_map[q["id"]] = {o["id"]: o["text"] for o in opts}
+
+    def _resolve_selected(q_id, selected_raw):
+        if not selected_raw:
+            return "—"
+        try:
+            ids = json.loads(selected_raw)
+            if isinstance(ids, list):
+                texts = [options_map.get(q_id, {}).get(oid, str(oid)) for oid in ids]
+                return ", ".join(texts) if texts else "—"
+        except (json.JSONDecodeError, TypeError):
+            pass
+        return selected_raw[:50]
     qtimes = {
         r["question_id"]: r["seconds"]
         for r in db.fetchall(
@@ -328,7 +346,7 @@ def build_report(db: Database, attempt_id: int) -> Path:
             pts = "0"
             selected = "—"
         else:
-            selected = (ans.get("selected") or "")[:30]
+            selected = _resolve_selected(q["id"], ans.get("selected"))[:40]
             is_ok = ans.get("is_correct")
             pts_val = ans.get("points_awarded") or 0
             if is_ok == 1:
