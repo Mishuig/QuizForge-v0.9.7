@@ -197,22 +197,22 @@ class ThemeToggle(QPushButton):
                 }
             """)
         else:
-            # Світла тема → темна кнопка зі світлим контуром
+            # Світла тема → темна кнопка з контрастним контуром
             self.setStyleSheet("""
                 QPushButton#themeToggle {
                     background: #1E293B;
-                    border: 2px solid #F1F5F9;
+                    border: 2px solid #0F172A;
                     border-radius: 24px;
                     padding: 2px;
                 }
                 QPushButton#themeToggle:hover {
                     background: #0F172A;
-                    border-color: #FFFFFF;
+                    border-color: #1E293B;
                 }
             """)
 
 
-def brand_row(logo: str = "logo-client.svg", size: int = 40, centered: bool = True) -> QWidget:
+def brand_row(logo: str = "logo-client.png", size: int = 40, centered: bool = True) -> QWidget:
     w = QWidget()
     row = QHBoxLayout(w)
     row.setContentsMargins(0, 0, 0, 0)
@@ -315,18 +315,40 @@ class DelayedTooltipButton(QPushButton):
 def icon_button(
     icon_name: str,
     tooltip: str,
-    color: str = "#E6EDF7",
+    color: str | None = None,
     size: int = 20,
     danger: bool = False,
     accent: bool = False,
     delay_ms: int = 500,
 ) -> QPushButton:
-    """Іконка-кнопка з підказкою з затримкою."""
+    """Іконка-кнопка з підказкою з затримкою. Колір адаптується до теми."""
+    from core import ui_theme
+
+    def _color() -> str:
+        if color:
+            return color
+        if danger:
+            return "#EF4444"
+        if accent:
+            return "#3B82F6"
+        # Контрастний колір залежно від теми
+        return "#1E293B" if ui_theme.current_theme() == "light" else "#E6EDF7"
+
     try:
         import qtawesome as qta
-        icon = qta.icon(icon_name, color=color)
+        icon = qta.icon(icon_name, color=_color())
         btn = DelayedTooltipButton(tooltip, delay_ms)
         btn.setIcon(icon)
+        btn._icon_name = icon_name
+        btn._icon_size = size
+
+        def _update_icon(*_args):
+            try:
+                btn.setIcon(qta.icon(btn._icon_name, color=_color()))
+            except Exception:
+                pass
+
+        ui_theme.bus.changed.connect(_update_icon)
     except Exception:
         btn = DelayedTooltipButton(tooltip, delay_ms)
         btn.setText(tooltip[:2])

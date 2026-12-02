@@ -108,7 +108,7 @@ class QuizScreen(QWidget):
         top.setContentsMargins(32, 12, 32, 12)
         top.setSpacing(20)
 
-        logo_label = ThemedLogo("logo-client.svg", 30)
+        logo_label = ThemedLogo("logo-client.png", 30)
         name_label = QLabel("QuizForge")
         name_label.setObjectName("logoLabel")
         top.addWidget(logo_label)
@@ -719,7 +719,7 @@ class FinishedScreen(QWidget):
         super().__init__(parent)
         card, lay = centered_card(self, max_width=480)
         lay.setSpacing(14)
-        lay.addWidget(brand_row("logo-client.svg", 44))
+        lay.addWidget(brand_row("logo-client.png", 44))
         lay.addSpacing(6)
 
         badge = QLabel("✓")
