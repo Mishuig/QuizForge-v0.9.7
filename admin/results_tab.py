@@ -100,6 +100,24 @@ class DetailsDialog(ThemedDialog):
         ans_table.setHorizontalHeaderLabels(["№", "Питання", "Відповідь", "Бали"])
         ans_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         ans_table.verticalHeader().setVisible(False)
+
+        # Заповнюємо відповіді
+        answers = db.fetchall("""
+            SELECT q.order_index, q.text AS question_text, a.selected, a.points_awarded, a.is_correct
+            FROM answers a
+            JOIN questions q ON q.id = a.question_id
+            WHERE a.attempt_id = ?
+            ORDER BY q.order_index, q.id
+        """, (attempt_id,))
+        ans_table.setRowCount(len(answers))
+        for i, ans in enumerate(answers):
+            ans = dict(ans)
+            ans_table.setItem(i, 0, QTableWidgetItem(str(ans.get("order_index") or i + 1)))
+            ans_table.setItem(i, 1, QTableWidgetItem(ans.get("question_text") or "—"))
+            ans_table.setItem(i, 2, QTableWidgetItem(ans.get("selected") or "—"))
+            pts = ans.get("points_awarded")
+            ans_table.setItem(i, 3, QTableWidgetItem(f"{pts:g}" if pts is not None else "—"))
+
         self.body.addWidget(ans_table)
 
         self.add_button("Закрити", accept=True, primary=True)

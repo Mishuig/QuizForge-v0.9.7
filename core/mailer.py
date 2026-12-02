@@ -125,10 +125,20 @@ def send_email(
     logger.info("Лист успішно надіслано: %s", recipients)
 
 
-def send_test_message(config: dict[str, Any], to_address: str) -> None:
+def send_test_message(config: dict[str, Any], to_address: str | None = None) -> None:
     """
     Надсилає тестове повідомлення для перевірки SMTP.
+    Якщо to_address не вказано — використовує перший report_recipients або from_address.
     """
+    if not to_address:
+        recipients = config.get("report_recipients") or []
+        to_address = recipients[0] if recipients else None
+    if not to_address:
+        smtp = config.get("smtp") or {}
+        to_address = smtp.get("from_address") or smtp.get("username")
+    if not to_address:
+        raise MailerError("Не вказано одержувача. Додайте report_recipients у config.json.")
+
     org = (config.get("organization") or {}).get("name") or "SecureTest"
     subject = f"[{org}] Тестове повідомлення SecureTest"
     body = (
