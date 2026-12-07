@@ -516,6 +516,12 @@ def send_report(
         path = build_report(db, attempt_id)
 
     recipients: list[str] = list(config.get("report_recipients") or [])
+    # Завжди додаємо адміна (from_address) якщо немає інших одержувачів
+    smtp_cfg = config.get("smtp") or {}
+    admin_email = smtp_cfg.get("from_address") or smtp_cfg.get("username") or ""
+    if not recipients and admin_email:
+        recipients.append(admin_email)
+        logger.info("Немає report_recipients, відправляємо на адміна: %s", admin_email)
     if config.get("send_copy_to_student") and student and student["email"]:
         recipients.append(student["email"])
     # унікальні
