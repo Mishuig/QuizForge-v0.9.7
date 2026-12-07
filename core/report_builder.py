@@ -646,6 +646,52 @@ def send_report(
     return False
 
 
+def check_delivery_status(db: Database, attempt_id: int) -> dict:
+    """Перевіряє статус доставки звіту."""
+    row = db.fetchone(
+        "SELECT sent, last_send_error, file_path FROM reports WHERE attempt_id = ?",
+        (attempt_id,),
+    )
+    if not row:
+        return {"status": "not_found", "error": "Звіт не знайдено"}
+    if row["sent"]:
+        return {"status": "delivered", "error": None}
+    return {"status": "pending", "error": row["last_send_error"]}
+
+
+def schedule_retry(db: Database, attempt_id: int, delay_minutes: int = 5) -> None:
+    """Планує повторну відправку через N хвилин."""
+    from datetime import datetime, timedelta, timezone
+    retry_at = (datetime.now(timezone.utc) + timedelta(minutes=delay_minutes)).isoformat()
+    db.update(
+        "reports",
+        {"retry_at": retry_at},
+        "attempt_id = ?",
+        (attempt_id,),
+    )
+    logger.info("Заплановано повтор для attempt=%s о %s", attempt_id, retry_at)
+
+
+def process_scheduled_retries(db: Database, config: dict[str, Any]) -> int:
+    """Обробляє заплановані повторні відправки. Повертає кількість успішних."""
+    from datetime import datetime, timezone
+    now = datetime.now(timezone.utc).isoformat()
+    rows = db.fetchall(
+        "SELECT attempt_id, file_path FROM reports WHERE sent = 0 AND retry_at <= ?",
+        (now,),
+    )
+    ok = 0
+    for r in rows:
+        path = Path(r["file_path"]) if r["file_path"] else None
+        if path and path.is_file():
+            if send_report_with_retry(db, config, r["attempt_id"], path, max_attempts=2):
+                ok += 1
+            else:
+                # Плануємо ще одну спробу через 15 хвилин
+                schedule_retry(db, r["attempt_id"], delay_minutes=15)
+    return ok
+
+
 def retry_unsent_reports(db: Database, config: dict[str, Any]) -> int:
     """Повторна відправка невідправлених звітів. Повертає кількість успішних."""
     rows = db.fetchall(

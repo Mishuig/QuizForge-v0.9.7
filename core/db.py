@@ -211,7 +211,9 @@ class Database:
                 file_path TEXT NOT NULL,
                 created_at TEXT NOT NULL,
                 sent INTEGER NOT NULL DEFAULT 0,
-                last_send_error TEXT DEFAULT ''
+                last_send_error TEXT DEFAULT '',
+                retry_at TEXT DEFAULT '',
+                retry_count INTEGER DEFAULT 0
             );
 
             CREATE TABLE IF NOT EXISTS audit_log (

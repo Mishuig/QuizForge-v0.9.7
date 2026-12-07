@@ -333,8 +333,11 @@ def main() -> int:
         return 1
 
     try:
-        from core.report_builder import retry_unsent_reports
+        from core.report_builder import retry_unsent_reports, process_scheduled_retries
         n = retry_unsent_reports(db, config)
+        n2 = process_scheduled_retries(db, config)
+        if n2:
+            logger.info("Заплановані повтори: %d успішних", n2)
         if n:
             logger.info("Повторно надіслано звітів: %s", n)
     except Exception:
