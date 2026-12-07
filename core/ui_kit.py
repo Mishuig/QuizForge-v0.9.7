@@ -168,12 +168,12 @@ class ThemeToggle(QPushButton):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setToolTip("Перемкнути тему")
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        # Кругла іконка-кнопка
-        self.setFixedSize(36, 36)
+        # Кругла кнопка = іконка (32x32, radius 16)
+        self.setFixedSize(32, 32)
         icon_path = ASSETS / "theme-toggle.png"
         if icon_path.exists():
             self.setIcon(QIcon(str(icon_path)))
-            self.setIconSize(QSize(32, 32))
+            self.setIconSize(QSize(28, 28))
         self.clicked.connect(lambda: ui_theme.toggle_theme())
         ui_theme.bus.changed.connect(self._sync)
         self._sync()
@@ -187,7 +187,7 @@ class ThemeToggle(QPushButton):
                 QPushButton#themeToggle {
                     background: #FFFFFF;
                     border: 2px solid #0F172A;
-                    border-radius: 18px;
+                    border-radius: 16px;
                     padding: 2px;
                 }
                 QPushButton#themeToggle:hover {
@@ -201,7 +201,7 @@ class ThemeToggle(QPushButton):
                 QPushButton#themeToggle {
                     background: #1E293B;
                     border: 2px solid #0F172A;
-                    border-radius: 18px;
+                    border-radius: 16px;
                     padding: 2px;
                 }
                 QPushButton#themeToggle:hover {
