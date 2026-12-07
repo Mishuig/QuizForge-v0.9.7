@@ -751,21 +751,36 @@ class QuizScreen(QWidget):
         except Exception:
             logger.exception("Помилка підрахунку балів attempt=%s", self.attempt_id)
 
-        # PDF-звіт + розсилка
+        # PDF-звіт (синхронно) + розсилка (асинхронно)
+        report_path = None
         try:
-            from core.report_builder import build_report, send_report
+            from core.report_builder import build_report
             report_path = build_report(self.db, self.attempt_id)
-            logger.info("Звіт збережено: %s", report_path)
-            sent = send_report(self.db, self.config, self.attempt_id, report_path)
-            if not sent:
-                logger.warning(
-                    "Звіт не відправлено (збережено локально). "
-                    "Буде повтор при наступному запуску."
-                )
+            logger.info("Звіт сформовано: %s", report_path)
         except Exception:
-            logger.exception("Помилка формування/відправки звіту attempt=%s", self.attempt_id)
+            logger.exception("Помилка формування звіту attempt=%s", self.attempt_id)
+
+        # Відправка в окремому потоці (не блокує UI)
+        if report_path:
+            from PyQt6.QtCore import QTimer
+            QTimer.singleShot(100, lambda: self._send_report_async(report_path))
 
         self.on_finished()
+
+    def _send_report_async(self, report_path) -> None:
+        """Асинхронна відправка звіту (не блокує UI)."""
+        import threading
+        def _send():
+            try:
+                from core.report_builder import send_report
+                sent = send_report(self.db, self.config, self.attempt_id, report_path)
+                if sent:
+                    logger.info("Звіт надіслано: %s", report_path)
+                else:
+                    logger.warning("Звіт не відправлено (буде повтор)")
+            except Exception:
+                logger.exception("Помилка відправки звіту")
+        threading.Thread(target=_send, daemon=True).start()
 
 
 class FinishedScreen(QWidget):

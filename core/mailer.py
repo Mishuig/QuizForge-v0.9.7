@@ -33,9 +33,9 @@ def _smtp_connect(smtp_cfg: dict[str, Any]) -> smtplib.SMTP:
 
     if security == "ssl":
         context = ssl.create_default_context()
-        server = smtplib.SMTP_SSL(host, port, context=context, timeout=30)
+        server = smtplib.SMTP_SSL(host, port, context=context, timeout=120)
     else:
-        server = smtplib.SMTP(host, port, timeout=30)
+        server = smtplib.SMTP(host, port, timeout=120)
         server.ehlo()
         if security == "starttls":
             context = ssl.create_default_context()
