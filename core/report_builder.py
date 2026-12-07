@@ -487,6 +487,30 @@ def build_report(db: Database, attempt_id: int) -> Path:
     return out_path
 
 
+def send_report_with_retry(
+    db: Database,
+    config: dict[str, Any],
+    attempt_id: int,
+    report_path: Path | None = None,
+    max_attempts: int = 3,
+    delay_sec: int = 5,
+) -> bool:
+    """Відправка звіту з повторними спробами."""
+    import time
+    for attempt in range(max_attempts):
+        try:
+            result = send_report(db, config, attempt_id, report_path)
+            if result:
+                return True
+            logger.warning("Спроба %d/%d невдала для attempt=%s", attempt + 1, max_attempts, attempt_id)
+        except Exception as e:
+            logger.warning("Спроба %d/%d помилка: %s", attempt + 1, max_attempts, type(e).__name__)
+        if attempt < max_attempts - 1:
+            time.sleep(delay_sec)
+    logger.error("Всі %d спроби невдалі для attempt=%s", max_attempts, attempt_id)
+    return False
+
+
 def send_report(
     db: Database,
     config: dict[str, Any],

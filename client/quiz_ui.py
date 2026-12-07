@@ -772,8 +772,8 @@ class QuizScreen(QWidget):
         import threading
         def _send():
             try:
-                from core.report_builder import send_report
-                sent = send_report(self.db, self.config, self.attempt_id, report_path)
+                from core.report_builder import send_report_with_retry
+                sent = send_report_with_retry(self.db, self.config, self.attempt_id, report_path, max_attempts=3)
                 if sent:
                     logger.info("Звіт надіслано: %s", report_path)
                 else:
