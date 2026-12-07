@@ -122,6 +122,14 @@ def _fmt_dt(iso: str | None) -> str:
         return iso
 
 
+def _truncate(text: str, max_len: int) -> str:
+    """Скорочує текст до max_len символів."""
+    text = (text or "").replace("\n", " ").strip()
+    if len(text) <= max_len:
+        return text
+    return text[:max_len-1] + "…"
+
+
 def _fmt_duration(seconds: int) -> str:
     seconds = max(0, int(seconds))
     h, rem = divmod(seconds, 3600)
@@ -326,9 +334,7 @@ def build_report(db: Database, attempt_id: int) -> Path:
         ans = answers.get(q["id"])
         sec = int(qtimes.get(q["id"], 0))
         q_id = f"Q{q['id']:03d}"
-        preview = (q["text"] or "")[:45]
-        if len(q["text"] or "") > 45:
-            preview += "…"
+        preview = _truncate(q["text"], 40)
         if not ans or not (ans.get("selected") or "").strip():
             result = "—"
             pts = "0"
@@ -341,7 +347,7 @@ def build_report(db: Database, attempt_id: int) -> Path:
                 ans_id = ",".join(f"O{int(x):03d}" for x in sel_ids[:3])
             except:
                 ans_id = "—"
-            selected = _resolve_selected(q["id"], selected_raw)[:25]
+            selected = _truncate(_resolve_selected(q["id"], selected_raw), 20)
             is_ok = ans.get("is_correct")
             pts_val = ans.get("points_awarded") or 0
             if is_ok == 1:
@@ -365,8 +371,10 @@ def build_report(db: Database, attempt_id: int) -> Path:
                     ("GRID", (0, 0), (-1, -1), 0.4, colors.grey),
                     ("VALIGN", (0, 0), (-1, -1), "TOP"),
                     ("ALIGN", (3, 1), (5, -1), "CENTER"),
-                    ("TOPPADDING", (0, 0), (-1, -1), 2),
-                    ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+                    ("TOPPADDING", (0, 0), (-1, -1), 3),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 2),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 2),
                 ]
             )
         )
