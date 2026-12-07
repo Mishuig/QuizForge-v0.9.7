@@ -578,11 +578,12 @@ def send_report(
         username = smtp_cfg.get("username") or ""
         password = smtp_cfg.get("password") or ""
 
+        import socket
         if security == "ssl":
             context = ssl.create_default_context()
-            server = smtplib.SMTP_SSL(host, port, context=context, timeout=30)
+            server = smtplib.SMTP_SSL(host, port, context=context, timeout=120)
         else:
-            server = smtplib.SMTP(host, port, timeout=30)
+            server = smtplib.SMTP(host, port, timeout=120)
             server.ehlo()
             if security == "starttls":
                 context = ssl.create_default_context()
@@ -597,17 +598,28 @@ def send_report(
         db.update("attempts", {"report_sent": 1}, "id = ?", (attempt_id,))
         logger.info("Звіт attempt=%s надіслано: %s", attempt_id, recipients)
         return True
+    except socket.timeout:
+        err = "Час очікування вичерпано (120с)"
+        logger.error("SMTP timeout attempt=%s", attempt_id)
+    except smtplib.SMTPAuthenticationError:
+        err = "Помилка автентифікації SMTP"
+        logger.error("SMTP auth failed attempt=%s", attempt_id)
+    except smtplib.SMTPRecipientsRefused as exc:
+        err = f"Одержувач відхилений: {exc}"
+        logger.error("SMTP recipients refused attempt=%s: %s", attempt_id, exc)
+    except smtplib.SMTPException as exc:
+        err = f"SMTP помилка: {type(exc).__name__}"
+        logger.error("SMTP error attempt=%s: %s", attempt_id, type(exc).__name__)
+    except OSError as exc:
+        err = f"Мережева помилка: {exc}"
+        logger.error("Network error attempt=%s: %s", attempt_id, type(exc).__name__)
     except Exception as exc:
-        err = str(exc)
-        logger.error("Не вдалося надіслати звіт attempt=%s: %s", attempt_id, type(exc).__name__)
-        db.update(
-            "reports",
-            {"sent": 0, "last_send_error": err[:500]},
-            "attempt_id = ?",
-            (attempt_id,),
-        )
-        db.update("attempts", {"report_sent": 0}, "id = ?", (attempt_id,))
-        return False
+        err = str(exc)[:200]
+        logger.error("Send failed attempt=%s: %s", attempt_id, type(exc).__name__)
+    
+    db.update("reports", {"sent": 0, "last_send_error": err[:500]}, "attempt_id = ?", (attempt_id,))
+    db.update("attempts", {"report_sent": 0}, "id = ?", (attempt_id,))
+    return False
 
 
 def retry_unsent_reports(db: Database, config: dict[str, Any]) -> int:
