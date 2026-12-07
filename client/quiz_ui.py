@@ -31,6 +31,7 @@ from PyQt6.QtWidgets import (
 from core.db import Database
 from core.dialogs import Msg
 from core.ui_kit import ThemedLogo, align_center, brand_row, centered_card
+from core import ui_theme
 from core.theme_switch import ThemePillSwitch
 from core.ui_theme import logo_pixmap, repolish
 from core.scoring import score_attempt
