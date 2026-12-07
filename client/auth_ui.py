@@ -315,6 +315,7 @@ class ConsentScreen(QWidget):
 
         intro = QLabel("Під час тесту ведеться запис екрана та журнал дій.")
         intro.setObjectName("bodyLabel")
+        intro.setStyleSheet("font-size: 14px;")
         intro.setWordWrap(True)
         lay.addWidget(intro)
 
@@ -334,6 +335,7 @@ class ConsentScreen(QWidget):
             row.setSpacing(12)
             ico = QLabel("✕")
             ico.setObjectName("ruleIcon")
+            ico.setStyleSheet("color: #EF4444; font-size: 16px; font-weight: bold;")
             ico.setAlignment(Qt.AlignmentFlag.AlignCenter)
             lbl = QLabel(text)
             lbl.setObjectName("bodyLabel")

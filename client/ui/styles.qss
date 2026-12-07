@@ -341,3 +341,19 @@ QRadioButton::indicator:checked {
 QSplitter::handle { background: @BORDER@; }
 QSplitter::handle:horizontal { width: 2px; }
 QSplitter::handle:vertical { height: 2px; }
+
+
+/* ---------- Consent screen ---------- */
+QLabel#ruleIcon {
+    color: #EF4444;
+    font-size: 18px;
+    font-weight: bold;
+    min-width: 24px;
+}
+QLabel#bodyLabel {
+    font-size: 14px;
+    line-height: 1.5;
+}
+QLabel#subtitleLabel {
+    font-size: 13px;
+}
