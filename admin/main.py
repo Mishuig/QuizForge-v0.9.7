@@ -30,8 +30,20 @@ from admin.tests_tab import TestsTab
 from admin.students_tab import StudentsTab
 from admin.results_tab import ResultsTab
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
+# Логування у файл + консоль
+import os
+log_dir = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).parent.parent
+log_file = log_dir / "quizforge.log"
+logging.basicConfig(
+    level=logging.DEBUG,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    handlers=[
+        logging.FileHandler(log_file, encoding="utf-8"),
+        logging.StreamHandler(),
+    ]
+)
 logger = logging.getLogger("admin")
+logger.info("=== Admin started, log: %s ===", log_file)
 
 
 class PasswordDialog(ThemedDialog):

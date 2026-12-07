@@ -620,9 +620,18 @@ class TestsTab(QWidget):
 
     def _export_test(self):
         """Експорт тесту з ідентифікаторами для ручної перевірки."""
+        logger.info("Export started, test_id=%s", self._current_test_id)
         if not self._current_test_id:
             Msg.warning(self, "Помилка", "Оберіть тест для експорту")
             return
+        try:
+            self._do_export_safe()
+        except Exception as exc:
+            logger.exception("Export failed")
+            Msg.critical(self, "Помилка експорту", f"{type(exc).__name__}: {exc}")
+
+    def _do_export_safe(self):
+        """Внутрішня функція експорту з логуванням."""
         from PyQt6.QtWidgets import QFileDialog
         from openpyxl import Workbook
         from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
