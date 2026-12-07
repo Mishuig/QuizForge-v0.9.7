@@ -243,8 +243,12 @@ def centered_card(screen: QWidget, max_width: int = 520, min_width: int = 300):
     lay = QVBoxLayout(card)
     lay.setContentsMargins(36, 32, 36, 32)
     lay.setSpacing(16)
+    # Кнопка теми всередині картки
+    theme_row = QHBoxLayout()
+    theme_row.addStretch()
+    theme_row.addWidget(ThemeToggle())
+    lay.insertLayout(0, theme_row)
     grid.addWidget(card, 1, 1)
-    grid.addWidget(ThemeToggle(), 0, 2, Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignRight)
     return card, lay
 
 
