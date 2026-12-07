@@ -182,7 +182,7 @@ class ThemeToggle(QPushButton):
         icon_path = ASSETS / "theme-toggle.png"
         if icon_path.exists():
             self.setIcon(QIcon(str(icon_path)))
-            self.setIconSize(QSize(32, 32))
+            self.setIconSize(QSize(24, 24))  # Менше за кнопку для центрування
         
         self.clicked.connect(lambda: ui_theme.toggle_theme())
         ui_theme.bus.changed.connect(self._sync)
