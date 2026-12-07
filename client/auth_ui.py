@@ -284,7 +284,7 @@ class ConsentScreen(QWidget):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        card, lay = centered_card(self, max_width=720, min_width=320)
+        card, lay = centered_card(self, max_width=900, min_width=600)
         lay.setSpacing(18)
         lay.addWidget(brand_row("logo-client.png", 64))
 
@@ -352,11 +352,7 @@ class ConsentScreen(QWidget):
         rl.addWidget(note)
         rl.addStretch(1)
 
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setWidget(rules_box)
-        lay.addWidget(scroll, 1)
+        lay.addWidget(rules_box)
 
         lay.addWidget(divider())
         btns = QHBoxLayout()

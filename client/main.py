@@ -65,8 +65,8 @@ class ClientWindow(QMainWindow):
         # Безрамкове вікно — тільки картка
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-        self.setMinimumSize(480, 400)
-        self.resize(520, 480)
+        self.setMinimumSize(640, 500)
+        self.resize(960, 700)
 
         self._dev_shortcut = QShortcut(QKeySequence("Ctrl+Shift+D"), self)
         self._dev_shortcut.activated.connect(self._toggle_dev)
