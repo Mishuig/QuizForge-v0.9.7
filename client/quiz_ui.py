@@ -300,8 +300,10 @@ class QuizScreen(QWidget):
         self._open_edit: QLineEdit | None = None
 
     def _start_timers(self) -> None:
-        limit_min = int(self.test.get("time_limit_minutes") or 60)
-        self._seconds_left = limit_min * 60
+        limit_min = int(self.test.get("time_limit_minutes") or 0)
+        self._unlimited = limit_min <= 0
+        self._seconds_left = limit_min * 60 if not self._unlimited else 0
+        self._elapsed = 0
         self._tick_timer = QTimer(self)
         self._tick_timer.timeout.connect(self._on_tick)
         self._tick_timer.start(1000)
@@ -311,13 +313,17 @@ class QuizScreen(QWidget):
     def _on_tick(self) -> None:
         if self._finished:
             return
-        self._seconds_left -= 1
+        self._elapsed += 1
+        if self._unlimited:
+            self._seconds_left = self._elapsed  # Показуємо час що минув
+        else:
+            self._seconds_left -= 1
         # час на поточне питання
         if self._current_q_start and self.questions:
             qid = self.questions[self._index]["id"]
             self._question_seconds[qid] = self._question_seconds.get(qid, 0) + 1
         self._update_timer_label()
-        if self._seconds_left <= 0:
+        if not self._unlimited and self._seconds_left <= 0:
             self._auto_finish()
 
     def _update_debug(self) -> None:
@@ -342,11 +348,13 @@ class QuizScreen(QWidget):
         s = max(0, self._seconds_left)
         h, rem = divmod(s, 3600)
         m, sec = divmod(rem, 60)
+        prefix = "⏱" if self._unlimited else "⏱"
         if h > 0:
-            self.timer_label.setText(f"⏱ {h:02d}:{m:02d}:{sec:02d}")
+            self.timer_label.setText(f"{prefix} {h:02d}:{m:02d}:{sec:02d}")
         else:
-            self.timer_label.setText(f"⏱ {m:02d}:{sec:02d}")
-        if s <= 60:
+            self.timer_label.setText(f"{prefix} {m:02d}:{sec:02d}")
+        # Червоний тільки для лімітованого режиму
+        if not self._unlimited and s <= 60:
             if not self.timer_label.property("low"):
                 self.timer_label.setProperty("low", True)
                 repolish(self.timer_label)
