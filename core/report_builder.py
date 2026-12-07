@@ -329,7 +329,7 @@ def build_report(db: Database, attempt_id: int) -> Path:
 
     # Об'єднана таблиця: результати + час
     story.append(Paragraph("Результати по питаннях", styles["STHeading"]))
-    combined_rows = [["ID", "Питання", "Відп.ID", "Відповідь", "Рез.", "Бали", "Час"]]
+    combined_rows = [["Q_ID", "Питання", "В_ID", "Відповідь", "Рез.", "Бали", "Час"]]
     for i, q in enumerate(questions, start=1):
         ans = answers.get(q["id"])
         sec = int(qtimes.get(q["id"], 0))
