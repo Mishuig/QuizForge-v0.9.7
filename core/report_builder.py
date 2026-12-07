@@ -319,78 +319,51 @@ def build_report(db: Database, attempt_id: int) -> Path:
     story.append(info_table)
     story.append(Spacer(1, 6 * mm))
 
-    # Час по питаннях
-    story.append(Paragraph("Час по питаннях", styles["STHeading"]))
-    time_rows = [["№", "Питання", "Секунд", "Час"]]
-    for i, q in enumerate(questions, start=1):
-        sec = int(qtimes.get(q["id"], 0))
-        preview = (q["text"] or "")[:60]
-        if len(q["text"] or "") > 60:
-            preview += "…"
-        time_rows.append([str(i), preview, str(sec), _fmt_duration(sec)])
-
-    if len(time_rows) > 1:
-        t = Table(time_rows, colWidths=[10 * mm, 110 * mm, 20 * mm, 25 * mm])
-        t.setStyle(
-            TableStyle(
-                [
-                    ("FONTNAME", (0, 0), (-1, 0), _FONT_BOLD),
-                    ("FONTNAME", (0, 1), (-1, -1), _FONT_NAME),
-                    ("FONTSIZE", (0, 0), (-1, -1), 8),
-                    ("BACKGROUND", (0, 0), (-1, 0), colors.Color(0.9, 0.93, 0.97)),
-                    ("GRID", (0, 0), (-1, -1), 0.4, colors.grey),
-                    ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                    ("TOPPADDING", (0, 0), (-1, -1), 2),
-                    ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
-                ]
-            )
-        )
-        story.append(t)
-    else:
-        story.append(Paragraph("Немає даних.", styles["STBody"]))
-
-    # Розшифровка відповідей
+    # Об'єднана таблиця: результати + час
     story.append(Paragraph("Результати по питаннях", styles["STHeading"]))
-    ans_rows = [["№", "Питання", "Відповідь", "Результат", "Бали"]]
+    combined_rows = [["ID", "Питання", "Відповідь", "Результат", "Бали", "Час"]]
     for i, q in enumerate(questions, start=1):
         ans = answers.get(q["id"])
-        preview = (q["text"] or "")[:50]
-        if len(q["text"] or "") > 50:
+        sec = int(qtimes.get(q["id"], 0))
+        q_id = f"Q{q['id']:03d}"
+        preview = (q["text"] or "")[:45]
+        if len(q["text"] or "") > 45:
             preview += "…"
         if not ans or not (ans.get("selected") or "").strip():
-            result = "Не відповів"
+            result = "—"
             pts = "0"
             selected = "—"
         else:
-            selected = _resolve_selected(q["id"], ans.get("selected"))[:40]
+            selected = _resolve_selected(q["id"], ans.get("selected"))[:30]
             is_ok = ans.get("is_correct")
             pts_val = ans.get("points_awarded") or 0
             if is_ok == 1:
-                result = "Правильно"
+                result = "✓"
             elif pts_val > 0:
-                result = "Частково"
+                result = "~"
             else:
-                result = "Неправильно"
+                result = "✗"
             pts = f"{pts_val:g}"
-        ans_rows.append([str(i), preview, selected, result, pts])
+        combined_rows.append([q_id, preview, selected, result, pts, _fmt_duration(sec)])
 
-    if len(ans_rows) > 1:
-        at = Table(ans_rows, colWidths=[10 * mm, 70 * mm, 40 * mm, 30 * mm, 15 * mm])
-        at.setStyle(
+    if len(combined_rows) > 1:
+        ct = Table(combined_rows, colWidths=[15 * mm, 55 * mm, 40 * mm, 18 * mm, 12 * mm, 20 * mm])
+        ct.setStyle(
             TableStyle(
                 [
                     ("FONTNAME", (0, 0), (-1, 0), _FONT_BOLD),
                     ("FONTNAME", (0, 1), (-1, -1), _FONT_NAME),
                     ("FONTSIZE", (0, 0), (-1, -1), 8),
-                    ("BACKGROUND", (0, 0), (-1, 0), colors.Color(0.9, 0.97, 0.93)),
+                    ("BACKGROUND", (0, 0), (-1, 0), colors.Color(0.9, 0.95, 0.95)),
                     ("GRID", (0, 0), (-1, -1), 0.4, colors.grey),
                     ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                    ("ALIGN", (3, 1), (5, -1), "CENTER"),
                     ("TOPPADDING", (0, 0), (-1, -1), 2),
                     ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
                 ]
             )
         )
-        story.append(at)
+        story.append(ct)
     story.append(Spacer(1, 4 * mm))
 
     # Порушення
