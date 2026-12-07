@@ -338,6 +338,7 @@ class ConsentScreen(QWidget):
             ico.setAlignment(Qt.AlignmentFlag.AlignCenter)
             lbl = QLabel(text)
             lbl.setObjectName("bodyLabel")
+            lbl.setStyleSheet("font-size: 14px;")
             lbl.setWordWrap(True)
             row.addWidget(ico, alignment=Qt.AlignmentFlag.AlignTop)
             row.addWidget(lbl, 1)
