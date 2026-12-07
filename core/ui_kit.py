@@ -10,6 +10,7 @@ from PyQt6.QtWidgets import (
 )
 
 from core import ui_theme
+from core.theme_switch import ThemePillSwitch
 from core.ui_theme import logo_pixmap, ASSETS
 
 
@@ -236,7 +237,9 @@ def centered_card(screen: QWidget, max_width: int = 520, min_width: int = 300):
     theme_row = QHBoxLayout()
     theme_row.setContentsMargins(0, 0, 0, 8)
     theme_row.addStretch()
-    theme_row.addWidget(ThemeToggle())
+    switch = ThemePillSwitch(width=56, height=28)
+    switch.toggled.connect(lambda dark: ui_theme.set_theme("dark" if dark else "light"))
+    theme_row.addWidget(switch)
     lay.insertLayout(0, theme_row)
     grid.addWidget(card, 1, 1)
     return card, lay
