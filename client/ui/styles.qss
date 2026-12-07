@@ -396,3 +396,63 @@ QPushButton:disabled {
     color: @DISABLED@;
     border-color: @BORDER@;
 }
+
+
+/* ---------- Light mode optimizations ---------- */
+/* Тіні для карток на світлій темі */
+QFrame#card {
+    /* Тінь через border для кращого вигляду */
+    border: 1px solid @BORDER@;
+}
+
+/* Кращий контраст для інпутів */
+QLineEdit, QTextEdit, QComboBox {
+    border: 1px solid @BORDER2@;
+}
+QLineEdit:hover, QTextEdit:hover, QComboBox:hover {
+    border-color: @BORDER3@;
+}
+
+/* Кнопки з тінню */
+QPushButton {
+    border: 1px solid @BORDER@;
+}
+QPushButton:hover {
+    border-color: @BORDER2@;
+}
+QPushButton#primaryButton {
+    border: none;
+}
+
+/* Таблиці з чіткими межами */
+QTableView, QTableWidget {
+    gridline-color: @ROW_LINE@;
+    border: 1px solid @BORDER@;
+}
+QHeaderView::section {
+    background-color: @SURFACE@;
+    border-bottom: 1px solid @BORDER@;
+    padding: 8px;
+    font-weight: 600;
+}
+
+/* Списки з hover ефектом */
+QListWidget::item:hover {
+    background-color: @ROW_HOVER@;
+}
+QListWidget::item:selected {
+    background-color: @SELECT@;
+    color: @TEXT@;
+}
+
+/* Прогрес бар */
+QProgressBar {
+    background-color: @BTN@;
+    border: 1px solid @BORDER@;
+    border-radius: 4px;
+    text-align: center;
+}
+QProgressBar::chunk {
+    background-color: @ACCENT@;
+    border-radius: 3px;
+}
