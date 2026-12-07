@@ -147,7 +147,9 @@ class TestsTab(QWidget):
         self.btn_import.clicked.connect(self._import_excel)
         self.btn_template = icon_button("fa5s.file-download", "Шаблон", color="#64748B")
         self.btn_template.clicked.connect(self._download_template)
-        side.addWidget(button_row(self.btn_new_test, self.btn_delete_test, self.btn_import, self.btn_template))
+        self.btn_export = icon_button("fa5s.file-export", "Експорт", color="#64748B")
+        self.btn_export.clicked.connect(self._export_test)
+        side.addWidget(button_row(self.btn_new_test, self.btn_delete_test, self.btn_import, self.btn_template, self.btn_export))
         body.addWidget(sidebar)
 
         scroll = QScrollArea()
@@ -615,6 +617,73 @@ class TestsTab(QWidget):
             Msg.information(self, "Імпорт", f"Імпортовано {len(result.questions)} питань.")
         except Exception as exc:
             Msg.critical(self, "Помилка", str(exc))
+
+    def _export_test(self):
+        """Експорт тесту з ідентифікаторами для ручної перевірки."""
+        if not self._current_test_id:
+            Msg.warning(self, "Помилка", "Оберіть тест для експорту")
+            return
+        from PyQt6.QtWidgets import QFileDialog
+        from openpyxl import Workbook
+        from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+        
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Експорт тесту", "test_export.xlsx", "Excel (*.xlsx)"
+        )
+        if not path:
+            return
+        
+        # Отримати дані тесту
+        test = self.db.fetchone("SELECT * FROM tests WHERE id = ?", (self._current_test_id,))
+        questions = self.db.fetchall(
+            "SELECT * FROM questions WHERE test_id = ? ORDER BY order_index, id",
+            (self._current_test_id,),
+        )
+        
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "Тест з ID"
+        
+        # Заголовки з ID
+        headers = ["ID", "Питання", "Тип", "В1_ID", "Варіант 1", "В2_ID", "Варіант 2", 
+                   "В3_ID", "Варіант 3", "В4_ID", "Варіант 4", "В5_ID", "Варіант 5",
+                   "В6_ID", "Варіант 6", "Правильні", "Бали"]
+        header_fill = PatternFill("solid", fgColor="3B82F6")
+        header_font = Font(bold=True, color="FFFFFF")
+        
+        for col, h in enumerate(headers, 1):
+            cell = ws.cell(1, col, h)
+            cell.fill = header_fill
+            cell.font = header_font
+            cell.alignment = Alignment(horizontal="center")
+        
+        # Дані
+        for row_idx, q in enumerate(questions, 2):
+            opts = self.db.fetchall(
+                "SELECT id, text, is_correct FROM options WHERE question_id = ? ORDER BY order_index, id",
+                (q["id"],),
+            )
+            correct_ids = [str(o["id"]) for o in opts if o["is_correct"]]
+            
+            ws.cell(row_idx, 1, f"Q{q['id']:03d}")
+            ws.cell(row_idx, 2, q["text"])
+            ws.cell(row_idx, 3, q["qtype"])
+            
+            for i, opt in enumerate(opts[:6]):
+                ws.cell(row_idx, 4 + i*2, f"O{opt['id']:03d}")
+                ws.cell(row_idx, 5 + i*2, opt["text"])
+            
+            ws.cell(row_idx, 16, ",".join(correct_ids))
+            ws.cell(row_idx, 17, q.get("points") or 1)
+        
+        # Ширина колонок
+        ws.column_dimensions["A"].width = 8
+        ws.column_dimensions["B"].width = 50
+        for col in "DEFGHIJKLMNO":
+            ws.column_dimensions[col].width = 30
+        
+        wb.save(path)
+        Msg.information(self, "Експорт", f"Тест експортовано:\n{path}")
 
     def _download_template(self):
         path, _ = QFileDialog.getSaveFileName(self, "Шаблон", "template.xlsx", "Excel (*.xlsx)")

@@ -301,6 +301,12 @@ def _parse_correct_indices(
     return indices
 
 
+def _detect_id_columns(ws) -> bool:
+    """Визначає чи є колонки з ID в заголовках."""
+    headers = [str(ws.cell(1, col).value or "").lower() for col in range(1, 20)]
+    return any("id" in h for h in headers[:5])
+
+
 def parse_excel(path: str | Path) -> ParseResult:
     """
     Читає .xlsx і валідує всі рядки.
