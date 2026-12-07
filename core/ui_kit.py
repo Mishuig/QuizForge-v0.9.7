@@ -172,17 +172,17 @@ class ThemeToggle(QPushButton):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setToolTip("Перемкнути тему")
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.setFixedSize(32, 32)
+        self.setFixedSize(36, 36)
         
         # Маска для справжнього кола
         path = QPainterPath()
-        path.addEllipse(QRectF(0, 0, 32, 32))
+        path.addEllipse(QRectF(0, 0, 36, 36))
         self.setMask(QRegion(path.toFillPolygon().toPolygon()))
         
         icon_path = ASSETS / "theme-toggle.png"
         if icon_path.exists():
             self.setIcon(QIcon(str(icon_path)))
-            self.setIconSize(QSize(24, 24))  # Менше за кнопку для центрування
+            self.setIconSize(QSize(40, 40))  # Більше за кнопку — заповнює коло
         
         self.clicked.connect(lambda: ui_theme.toggle_theme())
         ui_theme.bus.changed.connect(self._sync)
@@ -195,7 +195,7 @@ class ThemeToggle(QPushButton):
             QPushButton#themeToggle {{
                 background: {bg};
                 border: none;
-                border-radius: 16px;
+                border-radius: 18px;
             }}
         """)
 
