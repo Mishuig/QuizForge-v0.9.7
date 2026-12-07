@@ -147,7 +147,7 @@ class TestsTab(QWidget):
         self.btn_import.clicked.connect(self._import_excel)
         self.btn_template = icon_button("fa5s.file-download", "Шаблон", color="#64748B")
         self.btn_template.clicked.connect(self._download_template)
-        self.btn_export = icon_button("fa5s.file-export", "Експорт", color="#64748B")
+        self.btn_export = icon_button("fa5s.upload", "Експорт", color="#64748B")
         self.btn_export.clicked.connect(self._export_test)
         side.addWidget(button_row(self.btn_new_test, self.btn_delete_test, self.btn_import, self.btn_template, self.btn_export))
         body.addWidget(sidebar)
@@ -633,6 +633,14 @@ class TestsTab(QWidget):
         if not path:
             return
         
+        try:
+            self._do_export(path)
+        except Exception as exc:
+            logger.exception("Export error")
+            Msg.critical(self, "Помилка експорту", str(exc))
+
+    def _do_export(self, path):
+        """Внутрішня функція експорту."""
         # Отримати дані тесту
         test = self.db.fetchone("SELECT * FROM tests WHERE id = ?", (self._current_test_id,))
         questions = self.db.fetchall(
