@@ -284,7 +284,7 @@ class ConsentScreen(QWidget):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        card, lay = centered_card(self, max_width=800, min_width=500)
+        card, lay = centered_card(self, max_width=900, min_width=700)
         lay.setSpacing(18)
         lay.addWidget(brand_row("logo-client.png", 64))
 
@@ -334,6 +334,7 @@ class ConsentScreen(QWidget):
             row.setSpacing(12)
             ico = QLabel("✕")
             ico.setObjectName("ruleIcon")
+            ico.setStyleSheet("color: #EF4444; font-size: 18px; font-weight: bold;")
             ico.setAlignment(Qt.AlignmentFlag.AlignCenter)
             lbl = QLabel(text)
             lbl.setObjectName("bodyLabel")
