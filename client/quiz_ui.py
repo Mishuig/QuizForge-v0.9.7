@@ -102,6 +102,7 @@ def _utc_now_iso() -> str:
 
 
 class QuizScreen(QWidget):
+    """Екран проходження тесту з непрозорим фоном."""
     """Повноекранний інтерфейс проходження тесту."""
 
     def __init__(
@@ -116,6 +117,10 @@ class QuizScreen(QWidget):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
+
+        # Непрозорий фон для тесту
+        self.setAutoFillBackground(True)
+        self.setStyleSheet("background-color: palette(window);")
         self.db = db
         self.config = config
         self.student = student
