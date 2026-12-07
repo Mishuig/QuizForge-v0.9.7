@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -34,7 +35,14 @@ class Database:
             config = load_config()
             db_path = get_db_path(config)
         self.db_path = Path(db_path)
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        # Перевірка прав на запис (портативний режим)
+        db_dir = self.db_path.parent
+        db_dir.mkdir(parents=True, exist_ok=True)
+        if not os.access(db_dir, os.W_OK):
+            raise PermissionError(
+                f"Немає прав на запис у папку: {db_dir}\n"
+                "Скопіюйте програму в папку з правами запису (наприклад, Документи або флешка)."
+            )
         self._init_connection_settings()
         self._ensure_schema()
 
