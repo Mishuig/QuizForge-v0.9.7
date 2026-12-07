@@ -340,3 +340,59 @@ QRadioButton::indicator:checked {
 QSplitter::handle { background: @BORDER@; }
 QSplitter::handle:horizontal { width: 2px; }
 QSplitter::handle:vertical { height: 2px; }
+
+
+/* ---------- Dark mode optimizations ---------- */
+/* Покращений контраст для темної теми */
+QLineEdit:disabled, QTextEdit:disabled, QComboBox:disabled {
+    background-color: @BG@;
+    color: @DISABLED@;
+    border-color: @BORDER@;
+}
+
+/* Кращий контраст placeholder */
+QLineEdit[placeholderText], QTextEdit[placeholderText] {
+    color: @MUTED@;
+}
+
+/* Scrollbar для темної теми */
+QScrollBar:vertical {
+    background: @BG@;
+    width: 10px;
+    border-radius: 5px;
+}
+QScrollBar::handle:vertical {
+    background: @BORDER3@;
+    border-radius: 5px;
+    min-height: 30px;
+}
+QScrollBar::handle:vertical:hover {
+    background: @RING@;
+}
+QScrollBar:horizontal {
+    background: @BG@;
+    height: 10px;
+    border-radius: 5px;
+}
+QScrollBar::handle:horizontal {
+    background: @BORDER3@;
+    border-radius: 5px;
+    min-width: 30px;
+}
+QScrollBar::add-line, QScrollBar::sub-line {
+    width: 0;
+    height: 0;
+}
+
+/* Кращий контраст для виділення */
+QTableView::item:selected, QListWidget::item:selected {
+    background-color: @SELECT@;
+    color: @STRONG@;
+}
+
+/* Кнопки з кращим контрастом */
+QPushButton:disabled {
+    background-color: @BTN@;
+    color: @DISABLED@;
+    border-color: @BORDER@;
+}
