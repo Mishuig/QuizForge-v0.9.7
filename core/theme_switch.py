@@ -63,8 +63,10 @@ class ThemePillSwitch(QWidget):
             p.drawEllipse(QPointF(self._knob_x, cy), knob_r, knob_r)
 
             sun_color = QColor("#FDB813")
+            p.setPen(QPen(QColor("#E5A000"), 1.5 * scale))  # Контур
             p.setBrush(sun_color)
             p.drawEllipse(QPointF(self._knob_x, cy), 6 * scale, 6 * scale)
+            p.setPen(Qt.PenStyle.NoPen)
 
             pen = QPen(sun_color, 2.2 * scale, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
             p.setPen(pen)
