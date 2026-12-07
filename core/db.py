@@ -35,13 +35,25 @@ class Database:
             config = load_config()
             db_path = get_db_path(config)
         self.db_path = Path(db_path)
-        # Перевірка прав на запис (портативний режим)
         db_dir = self.db_path.parent
         db_dir.mkdir(parents=True, exist_ok=True)
+        
+        # Діагностика прав
+        logger.info("DB path: %s", self.db_path)
+        logger.info("DB dir writable: %s", os.access(db_dir, os.W_OK))
+        if self.db_path.exists():
+            logger.info("DB file writable: %s", os.access(self.db_path, os.W_OK))
+            # Спроба зняти read-only атрибут
+            try:
+                import stat
+                self.db_path.chmod(stat.S_IWRITE | stat.S_IREAD)
+            except Exception as e:
+                logger.warning("Не вдалося змінити атрибути: %s", e)
+        
         if not os.access(db_dir, os.W_OK):
             raise PermissionError(
                 f"Немає прав на запис у папку: {db_dir}\n"
-                "Скопіюйте програму в папку з правами запису (наприклад, Документи або флешка)."
+                "Скопіюйте програму в папку з правами запису."
             )
         self._init_connection_settings()
         self._ensure_schema()
