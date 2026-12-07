@@ -168,12 +168,12 @@ class ThemeToggle(QPushButton):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setToolTip("Перемкнути тему")
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        # Іконка-кнопка (менший розмір)
-        self.setFixedSize(32, 32)
+        # Кругла іконка-кнопка
+        self.setFixedSize(36, 36)
         icon_path = ASSETS / "theme-toggle.png"
         if icon_path.exists():
             self.setIcon(QIcon(str(icon_path)))
-            self.setIconSize(QSize(28, 28))
+            self.setIconSize(QSize(32, 32))
         self.clicked.connect(lambda: ui_theme.toggle_theme())
         ui_theme.bus.changed.connect(self._sync)
         self._sync()
@@ -187,7 +187,7 @@ class ThemeToggle(QPushButton):
                 QPushButton#themeToggle {
                     background: #FFFFFF;
                     border: 2px solid #0F172A;
-                    border-radius: 16px;
+                    border-radius: 18px;
                     padding: 2px;
                 }
                 QPushButton#themeToggle:hover {
@@ -201,7 +201,7 @@ class ThemeToggle(QPushButton):
                 QPushButton#themeToggle {
                     background: #1E293B;
                     border: 2px solid #0F172A;
-                    border-radius: 16px;
+                    border-radius: 18px;
                     padding: 2px;
                 }
                 QPushButton#themeToggle:hover {
@@ -243,8 +243,13 @@ def centered_card(screen: QWidget, max_width: int = 520, min_width: int = 300):
     lay = QVBoxLayout(card)
     lay.setContentsMargins(36, 32, 36, 32)
     lay.setSpacing(16)
+    # Кнопка теми всередині картки (правий верхній кут)
+    theme_row = QHBoxLayout()
+    theme_row.setContentsMargins(0, 0, 0, 8)
+    theme_row.addStretch()
+    theme_row.addWidget(ThemeToggle())
+    lay.insertLayout(0, theme_row)
     grid.addWidget(card, 1, 1)
-    grid.addWidget(ThemeToggle(), 0, 2, Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignRight)
     return card, lay
 
 
