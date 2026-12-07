@@ -104,6 +104,18 @@ def _validate_config(data: dict[str, Any]) -> None:
 
 
 def get_db_path(config: dict[str, Any] | None = None) -> Path:
+    """Повертає шлях до БД. Для exe — в %APPDATA% для запису."""
+    import sys
+    import os
+    
+    # Для зібраного exe — зберігати в AppData
+    if getattr(sys, "frozen", False):
+        appdata = os.environ.get("APPDATA") or os.path.expanduser("~")
+        db_dir = Path(appdata) / "QuizForge"
+        db_dir.mkdir(parents=True, exist_ok=True)
+        return db_dir / "securetest.db"
+    
+    # Для розробки — як раніше
     """Повертає абсолютний шлях до файлу БД."""
     if config is None:
         config = load_config()
