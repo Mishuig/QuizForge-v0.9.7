@@ -168,13 +168,12 @@ class ThemeToggle(QPushButton):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setToolTip("Перемкнути тему")
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        # Розмір як іконка (кругла)
-        self.setFixedSize(48, 48)
-        # Іконка сонце+місяць на весь розмір кнопки
+        # Іконка-кнопка (менший розмір)
+        self.setFixedSize(32, 32)
         icon_path = ASSETS / "theme-toggle.png"
         if icon_path.exists():
             self.setIcon(QIcon(str(icon_path)))
-            self.setIconSize(QSize(44, 44))
+            self.setIconSize(QSize(28, 28))
         self.clicked.connect(lambda: ui_theme.toggle_theme())
         ui_theme.bus.changed.connect(self._sync)
         self._sync()
@@ -188,7 +187,7 @@ class ThemeToggle(QPushButton):
                 QPushButton#themeToggle {
                     background: #FFFFFF;
                     border: 2px solid #0F172A;
-                    border-radius: 24px;
+                    border-radius: 16px;
                     padding: 2px;
                 }
                 QPushButton#themeToggle:hover {
@@ -202,7 +201,7 @@ class ThemeToggle(QPushButton):
                 QPushButton#themeToggle {
                     background: #1E293B;
                     border: 2px solid #0F172A;
-                    border-radius: 24px;
+                    border-radius: 16px;
                     padding: 2px;
                 }
                 QPushButton#themeToggle:hover {
