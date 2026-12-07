@@ -654,9 +654,11 @@ class TestsTab(QWidget):
         ws.title = "Тест з ID"
         
         # Заголовки з ID
-        headers = ["ID", "Питання", "Тип", "В1_ID", "Варіант 1", "В2_ID", "Варіант 2", 
-                   "В3_ID", "Варіант 3", "В4_ID", "Варіант 4", "В5_ID", "Варіант 5",
-                   "В6_ID", "Варіант 6", "Правильні", "Бали"]
+        headers = ["Q_ID", "Питання", "Тип", 
+                   "В1_ID", "В1", "В2_ID", "В2", 
+                   "В3_ID", "В3", "В4_ID", "В4", 
+                   "В5_ID", "В5", "В6_ID", "В6", 
+                   "Правильні", "Бали"]
         header_fill = PatternFill("solid", fgColor="3B82F6")
         header_font = Font(bold=True, color="FFFFFF")
         
