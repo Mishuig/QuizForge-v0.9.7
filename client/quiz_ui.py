@@ -39,8 +39,10 @@ from client.screenshots import capture_screenshot
 logger = logging.getLogger(__name__)
 
 
-def _adaptive_font_size(text_len: int) -> int:
-    """Адаптивний розмір шрифту: 13-16px залежно від довжини."""
+def _adaptive_font_size(text_len: int, is_question: bool = False) -> int:
+    """Адаптивний розмір шрифту: 13-16px, 10px для питань >1000."""
+    if is_question and text_len > 1000:
+        return 10
     if text_len < 100:
         return 16
     elif text_len < 300:
@@ -362,7 +364,7 @@ class QuizScreen(QWidget):
         q_text = q["text"] or ""
         self.question_label.setText(q_text)
         # Адаптивний шрифт для питання
-        q_font_size = _adaptive_font_size(len(q_text))
+        q_font_size = _adaptive_font_size(len(q_text), is_question=True)
         self.question_label.setStyleSheet(f"font-size: {q_font_size}px; line-height: 1.5;")
         kinds = {
             "single": "Одна правильна відповідь",

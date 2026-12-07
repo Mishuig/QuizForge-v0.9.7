@@ -321,7 +321,7 @@ def build_report(db: Database, attempt_id: int) -> Path:
 
     # Об'єднана таблиця: результати + час
     story.append(Paragraph("Результати по питаннях", styles["STHeading"]))
-    combined_rows = [["ID", "Питання", "Відповідь", "Результат", "Бали", "Час"]]
+    combined_rows = [["ID", "Питання", "Відп.ID", "Відповідь", "Рез.", "Бали", "Час"]]
     for i, q in enumerate(questions, start=1):
         ans = answers.get(q["id"])
         sec = int(qtimes.get(q["id"], 0))
@@ -333,8 +333,15 @@ def build_report(db: Database, attempt_id: int) -> Path:
             result = "—"
             pts = "0"
             selected = "—"
+            ans_id = "—"
         else:
-            selected = _resolve_selected(q["id"], ans.get("selected"))[:30]
+            selected_raw = ans.get("selected") or ""
+            try:
+                sel_ids = json.loads(selected_raw)
+                ans_id = ",".join(f"O{int(x):03d}" for x in sel_ids[:3])
+            except:
+                ans_id = "—"
+            selected = _resolve_selected(q["id"], selected_raw)[:25]
             is_ok = ans.get("is_correct")
             pts_val = ans.get("points_awarded") or 0
             if is_ok == 1:
@@ -344,10 +351,10 @@ def build_report(db: Database, attempt_id: int) -> Path:
             else:
                 result = "✗"
             pts = f"{pts_val:g}"
-        combined_rows.append([q_id, preview, selected, result, pts, _fmt_duration(sec)])
+        combined_rows.append([q_id, preview, ans_id, selected, result, pts, _fmt_duration(sec)])
 
     if len(combined_rows) > 1:
-        ct = Table(combined_rows, colWidths=[15 * mm, 55 * mm, 40 * mm, 18 * mm, 12 * mm, 20 * mm])
+        ct = Table(combined_rows, colWidths=[12 * mm, 42 * mm, 20 * mm, 32 * mm, 12 * mm, 12 * mm, 18 * mm])
         ct.setStyle(
             TableStyle(
                 [
