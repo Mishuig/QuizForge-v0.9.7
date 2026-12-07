@@ -20,6 +20,33 @@ class MailerError(Exception):
     """Помилка відправки листа."""
 
 
+def check_smtp_available(smtp_cfg: dict[str, Any], timeout: int = 10) -> tuple[bool, str]:
+    """
+    Перевіряє доступність SMTP сервера.
+    Повертає (available, error_message).
+    """
+    import socket
+    host = smtp_cfg.get("host", "")
+    port = int(smtp_cfg.get("port", 587))
+    
+    if not host:
+        return False, "SMTP host не вказано"
+    
+    try:
+        sock = socket.create_connection((host, port), timeout=timeout)
+        sock.close()
+        logger.info("SMTP %s:%d доступний", host, port)
+        return True, ""
+    except socket.timeout:
+        return False, f"SMTP {host}:{port} не відповідає (timeout {timeout}с)"
+    except socket.gaierror:
+        return False, f"Не вдалося розв'язати хост {host}"
+    except ConnectionRefusedError:
+        return False, f"З'єднання відхилено {host}:{port}"
+    except OSError as e:
+        return False, f"Мережева помилка: {e}"
+
+
 def _smtp_connect(smtp_cfg: dict[str, Any]) -> smtplib.SMTP:
     """Створює і налаштовує SMTP-з'єднання."""
     host = smtp_cfg.get("host", "")

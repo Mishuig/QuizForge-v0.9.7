@@ -581,6 +581,16 @@ def send_report(
     )
 
     smtp_cfg = config.get("smtp") or {}
+    
+    # Перевірка доступності SMTP перед відправкою
+    from core.mailer import check_smtp_available
+    available, smtp_error = check_smtp_available(smtp_cfg, timeout=10)
+    if not available:
+        logger.warning("SMTP недоступний: %s", smtp_error)
+        db.update("reports", {"sent": 0, "last_send_error": smtp_error}, "attempt_id = ?", (attempt_id,))
+        schedule_retry(db, attempt_id, delay_minutes=5)
+        return False
+    
     from_addr = smtp_cfg.get("from_address") or ""
     from_name = smtp_cfg.get("from_name") or "SecureTest"
 
