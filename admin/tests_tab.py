@@ -641,6 +641,8 @@ class TestsTab(QWidget):
 
     def _do_export(self, path):
         """Внутрішня функція експорту."""
+        from openpyxl import Workbook
+        from openpyxl.styles import Font, PatternFill, Alignment
         # Отримати дані тесту
         test = self.db.fetchone("SELECT * FROM tests WHERE id = ?", (self._current_test_id,))
         questions = self.db.fetchall(
