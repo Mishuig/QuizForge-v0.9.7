@@ -683,7 +683,7 @@ class TestsTab(QWidget):
                 ws.cell(row_idx, 5 + i*2, opt["text"])
             
             ws.cell(row_idx, 16, ",".join(correct_ids))
-            ws.cell(row_idx, 17, q.get("points") or 1)
+            ws.cell(row_idx, 17, q["points"] if q["points"] else 1)
         
         # Ширина колонок
         ws.column_dimensions["A"].width = 8
