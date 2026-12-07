@@ -162,53 +162,42 @@ class ThemedLogo(QLabel):
 
 
 class ThemeToggle(QPushButton):
+    """Кругла кнопка перемикання теми з маскою."""
     def __init__(self, parent=None):
         super().__init__(parent)
+        from PyQt6.QtGui import QRegion, QPainterPath
+        from PyQt6.QtCore import QRectF
+        
         self.setObjectName("themeToggle")
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setToolTip("Перемкнути тему")
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        # Кругла кнопка = іконка (32x32, radius 16)
         self.setFixedSize(32, 32)
+        
+        # Маска для справжнього кола
+        path = QPainterPath()
+        path.addEllipse(QRectF(0, 0, 32, 32))
+        self.setMask(QRegion(path.toFillPolygon().toPolygon()))
+        
         icon_path = ASSETS / "theme-toggle.png"
         if icon_path.exists():
             self.setIcon(QIcon(str(icon_path)))
-            self.setIconSize(QSize(28, 28))
+            self.setIconSize(QSize(32, 32))
+        
         self.clicked.connect(lambda: ui_theme.toggle_theme())
         ui_theme.bus.changed.connect(self._sync)
         self._sync()
 
     def _sync(self, *_args):
-        # Кнопка кругла, протилежного кольору до теми
         is_dark = ui_theme.current_theme() == "dark"
-        if is_dark:
-            # Темна тема → світла кнопка з темним контуром
-            self.setStyleSheet("""
-                QPushButton#themeToggle {
-                    background: #FFFFFF;
-                    border: 2px solid #0F172A;
-                    border-radius: 16px;
-                    padding: 2px;
-                }
-                QPushButton#themeToggle:hover {
-                    background: #F1F5F9;
-                    border-color: #1E293B;
-                }
-            """)
-        else:
-            # Світла тема → темна кнопка з контрастним контуром
-            self.setStyleSheet("""
-                QPushButton#themeToggle {
-                    background: #1E293B;
-                    border: 2px solid #0F172A;
-                    border-radius: 16px;
-                    padding: 2px;
-                }
-                QPushButton#themeToggle:hover {
-                    background: #0F172A;
-                    border-color: #1E293B;
-                }
-            """)
+        bg = "#FFFFFF" if is_dark else "#1E293B"
+        self.setStyleSheet(f"""
+            QPushButton#themeToggle {{
+                background: {bg};
+                border: none;
+                border-radius: 16px;
+            }}
+        """)
 
 
 def brand_row(logo: str = "logo-client.png", size: int = 40, centered: bool = True) -> QWidget:
