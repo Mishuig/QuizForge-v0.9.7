@@ -40,14 +40,14 @@ logger = logging.getLogger(__name__)
 
 
 def _adaptive_font_size(text_len: int) -> int:
-    """Адаптивний розмір шрифту: 9-12px залежно від довжини."""
+    """Адаптивний розмір шрифту: 13-16px залежно від довжини."""
     if text_len < 100:
-        return 12
+        return 16
     elif text_len < 300:
-        return 11
+        return 15
     elif text_len < 600:
-        return 10
-    return 9
+        return 14
+    return 13
 
 
 def _create_option_widget(text: str, option_id: int, is_radio: bool):

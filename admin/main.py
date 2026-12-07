@@ -25,7 +25,7 @@ from core import ui_theme
 from core.ui_kit import ThemedLogo, ThemeToggle, field
 from core.ui_theme import ASSETS, apply_theme, logo_pixmap
 from core.db import get_db
-from core.secure_auth import SecureAuth
+from core.admin_auth import is_password_set, set_password, verify_password
 from admin.tests_tab import TestsTab
 from admin.students_tab import StudentsTab
 from admin.results_tab import ResultsTab
@@ -198,22 +198,18 @@ def main():
         return 1
     org = config.get("organization", {})
     apply_theme(app, org.get("accent_color", "#3b82f6"), org.get("theme", "light"))
-    # Secure auth
-    db_path = Path(config.get("db_path", "securetest.db"))
-    auth = SecureAuth(db_path)
-    
-    if not auth.is_initialized():
-        # Перший запуск — wizard
-        from admin.setup_wizard import SetupWizard
-        wizard = SetupWizard(db_path)
-        if wizard.exec() != QDialog.DialogCode.Accepted:
-            return 0
-    else:
-        # Вхід
-        from admin.setup_wizard import LoginDialog
-        dlg = LoginDialog(db_path)
+    if not is_password_set(config):
+        dlg = PasswordDialog(mode="setup")
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return 0
+        config = set_password(dlg.password(), config)
+    else:
+        dlg = PasswordDialog(mode="login")
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return 0
+        if not verify_password(dlg.password(), config):
+            Msg.critical(None, "Доступ", "Невірний пароль.")
+            return 1
     db = get_db()
     window = MainWindow(db, config, org.get("name", "SecureTest"))
     window.show()
