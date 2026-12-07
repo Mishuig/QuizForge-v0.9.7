@@ -30,7 +30,8 @@ from PyQt6.QtWidgets import (
 
 from core.db import Database
 from core.dialogs import Msg
-from core.ui_kit import ThemedLogo, ThemeToggle, align_center, brand_row, centered_card
+from core.ui_kit import ThemedLogo, align_center, brand_row, centered_card
+from core.theme_switch import ThemePillSwitch
 from core.ui_theme import logo_pixmap, repolish
 from core.scoring import score_attempt
 from client.monitor import PeriodicScreenshot, ProcessMonitor
@@ -193,7 +194,9 @@ class QuizScreen(QWidget):
         user.setObjectName("userLabel")
         user.setMaximumWidth(280)
         top.addWidget(user)
-        top.addWidget(ThemeToggle())
+        switch = ThemePillSwitch(width=56, height=28)
+        switch.toggled.connect(lambda dark: ui_theme.set_theme("dark" if dark else "light"))
+        top.addWidget(switch)
 
         self.timer_label = QLabel()
         self.timer_label.setObjectName("timerLabel")

@@ -22,7 +22,8 @@ if str(ROOT) not in sys.path:
 from core.config_loader import load_config
 from core.dialogs import Msg, ThemedDialog
 from core import ui_theme
-from core.ui_kit import ThemedLogo, ThemeToggle, field
+from core.ui_kit import ThemedLogo, field
+from core.theme_switch import ThemePillSwitch
 from core.ui_theme import ASSETS, apply_theme, logo_pixmap
 from core.db import get_db
 from core.admin_auth import is_password_set, set_password, verify_password
@@ -146,7 +147,9 @@ class MainWindow(QMainWindow):
             b.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
             self._topbar_layout.addWidget(b)
         self._topbar_layout.addStretch(1)
-        self._topbar_layout.addWidget(ThemeToggle())
+        switch = ThemePillSwitch(width=56, height=28)
+        switch.toggled.connect(lambda dark: ui_theme.set_theme("dark" if dark else "light"))
+        self._topbar_layout.addWidget(switch)
         root.addWidget(topbar)
 
         self.stack = QStackedWidget()
