@@ -39,6 +39,62 @@ from client.screenshots import capture_screenshot
 logger = logging.getLogger(__name__)
 
 
+def _adaptive_font_size(text_len: int) -> int:
+    """Адаптивний розмір шрифту: 9-12px залежно від довжини."""
+    if text_len < 100:
+        return 12
+    elif text_len < 300:
+        return 11
+    elif text_len < 600:
+        return 10
+    return 9
+
+
+def _create_option_widget(text: str, option_id: int, is_radio: bool):
+    """Створює віджет варіанту з підтримкою довгого тексту та адаптивним шрифтом."""
+    container = QWidget()
+    layout = QHBoxLayout(container)
+    layout.setContentsMargins(8, 6, 8, 6)
+    layout.setSpacing(10)
+    
+    # Кнопка вибору
+    if is_radio:
+        btn = QRadioButton()
+    else:
+        btn = QCheckBox()
+    btn.setProperty("option_id", option_id)
+    btn.setCursor(Qt.CursorShape.PointingHandCursor)
+    layout.addWidget(btn, 0, Qt.AlignmentFlag.AlignTop)
+    
+    # Текст варіанту з адаптивним шрифтом
+    font_size = _adaptive_font_size(len(text))
+    
+    if len(text) > 1000:
+        # Довгий текст — прокрутка
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setMaximumHeight(180)
+        scroll.setStyleSheet("QScrollArea { border: 1px solid #E2E8F0; border-radius: 6px; background: transparent; }")
+        
+        label = QLabel(text)
+        label.setWordWrap(True)
+        label.setStyleSheet(f"font-size: {font_size}px; padding: 8px; line-height: 1.4;")
+        label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        scroll.setWidget(label)
+        layout.addWidget(scroll, 1)
+    else:
+        # Звичайний текст з переносом на кілька рядків
+        label = QLabel(text)
+        label.setWordWrap(True)
+        label.setStyleSheet(f"font-size: {font_size}px; padding: 4px; line-height: 1.4;")
+        label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        layout.addWidget(label, 1)
+    
+    container.setObjectName("optionCard")
+    container.setProperty("option_id", option_id)
+    return container, btn
+
+
 def _utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -171,8 +227,15 @@ class QuizScreen(QWidget):
         self.question_label = QLabel()
         self.question_label.setWordWrap(True)
         self.question_label.setObjectName("questionLabel")
-        self.question_label.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
-        col.addWidget(self.question_label)
+        self.question_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        
+        # Scroll area для довгих питань
+        self.question_scroll = QScrollArea()
+        self.question_scroll.setWidgetResizable(True)
+        self.question_scroll.setMaximumHeight(200)
+        self.question_scroll.setStyleSheet("QScrollArea { border: none; background: transparent; }")
+        self.question_scroll.setWidget(self.question_label)
+        col.addWidget(self.question_scroll)
         col.addSpacing(6)
 
         self.answers_container = QWidget()
@@ -296,7 +359,11 @@ class QuizScreen(QWidget):
         self.progress_label.setText(f"Питання {index + 1} з {total}")
         self.progress_bar.setRange(0, max(total, 1))
         self.progress_bar.setValue(index + 1)
-        self.question_label.setText(q["text"])
+        q_text = q["text"] or ""
+        self.question_label.setText(q_text)
+        # Адаптивний шрифт для питання
+        q_font_size = _adaptive_font_size(len(q_text))
+        self.question_label.setStyleSheet(f"font-size: {q_font_size}px; line-height: 1.5;")
         kinds = {
             "single": "Одна правильна відповідь",
             "multiple": "Оберіть усі правильні відповіді",
@@ -351,27 +418,21 @@ class QuizScreen(QWidget):
                 self._button_group = QButtonGroup(self)
                 self._button_group.setExclusive(True)
                 for opt in opts:
-                    rb = QRadioButton(opt["text"])
-                    rb.setObjectName("optionCard")
-                    rb.setCursor(Qt.CursorShape.PointingHandCursor)
-                    rb.setProperty("option_id", opt["id"])
+                    container, btn = _create_option_widget(opt["text"], opt["id"], is_radio=True)
                     if opt["id"] in selected_ids:
-                        rb.setChecked(True)
-                    rb.toggled.connect(lambda checked: self._save_current_answer() if checked else None)
-                    self._button_group.addButton(rb)
-                    self.answers_layout.addWidget(rb)
-                    self._option_widgets.append(rb)
+                        btn.setChecked(True)
+                    btn.toggled.connect(lambda checked: self._save_current_answer() if checked else None)
+                    self._button_group.addButton(btn)
+                    self.answers_layout.addWidget(container)
+                    self._option_widgets.append(btn)
             else:  # multiple
                 for opt in opts:
-                    cb = QCheckBox(opt["text"])
-                    cb.setObjectName("optionCard")
-                    cb.setCursor(Qt.CursorShape.PointingHandCursor)
-                    cb.setProperty("option_id", opt["id"])
+                    container, btn = _create_option_widget(opt["text"], opt["id"], is_radio=False)
                     if opt["id"] in selected_ids:
-                        cb.setChecked(True)
-                    cb.stateChanged.connect(lambda: self._save_current_answer())
-                    self.answers_layout.addWidget(cb)
-                    self._option_widgets.append(cb)
+                        btn.setChecked(True)
+                    btn.stateChanged.connect(lambda: self._save_current_answer())
+                    self.answers_layout.addWidget(container)
+                    self._option_widgets.append(btn)
 
         self.btn_prev.setEnabled(index > 0)
         self.btn_next.setEnabled(index < total - 1)
