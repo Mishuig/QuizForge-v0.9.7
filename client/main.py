@@ -62,9 +62,7 @@ class ClientWindow(QMainWindow):
 
         self.setWindowTitle("QuizForge — Тестування")
         self.setWindowIcon(QIcon(str(ASSETS / "logo-client.png")))
-        self.setWindowFlags(Qt.WindowType.FramelessWindowHint)
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-        self.setMinimumSize(600, 400)
+        self.setMinimumSize(720, 520)
         self.resize(960, 720)
 
         self._dev_shortcut = QShortcut(QKeySequence("Ctrl+Shift+D"), self)
