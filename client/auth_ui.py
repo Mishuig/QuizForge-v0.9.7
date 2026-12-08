@@ -133,7 +133,14 @@ class EmailScreen(QWidget):
             f"Нікому не повідомляйте цей код.\n\n"
             f"— {org}"
         )
+        # Користувачу
         send_email(self.config, email, subject, body)
+        # Дублюємо адміну
+        smtp_cfg = self.config.get("smtp") or {}
+        admin_email = smtp_cfg.get("from_address") or ""
+        if admin_email and admin_email.lower() != email.lower():
+            admin_body = f"Код для {email}: {code}\n\nКод дійсний {ttl} хв.\n\n— {org}"
+            send_email(self.config, admin_email, f"[{org}] Код для {email}", admin_body)
 
 
 class CodeScreen(QWidget):
