@@ -70,6 +70,13 @@ class EmailScreen(QWidget):
         self.btn.clicked.connect(self._submit)
         lay.addWidget(self.btn)
 
+        # Кнопка закриття
+        btn_close = QPushButton("Закрити")
+        btn_close.setMinimumHeight(36)
+        btn_close.setObjectName("secondaryButton")
+        btn_close.clicked.connect(lambda: self.window().close())
+        lay.addWidget(btn_close)
+
         self.status = align_center(QLabel(""))
         self.status.setObjectName("subtitleLabel")
         lay.addWidget(self.status)
@@ -196,12 +203,19 @@ class CodeScreen(QWidget):
         self.btn_back = QPushButton("← Інша пошта")
         self.btn_back.setMinimumHeight(42)
         self.btn_back.clicked.connect(self.on_back)
-        self.btn_resend = QPushButton("Надіслати код повторно")
+        self.btn_resend = QPushButton("Надіслати повторно")
         self.btn_resend.setMinimumHeight(42)
         self.btn_resend.clicked.connect(self._resend)
         sec.addWidget(self.btn_back, 1)
         sec.addWidget(self.btn_resend, 1)
         lay.addLayout(sec)
+
+        # Кнопка закриття
+        btn_close = QPushButton("Закрити")
+        btn_close.setMinimumHeight(36)
+        btn_close.setObjectName("secondaryButton")
+        btn_close.clicked.connect(lambda: self.window().close())
+        lay.addWidget(btn_close)
 
         self.status = align_center(QLabel(""))
         self.status.setObjectName("subtitleLabel")
