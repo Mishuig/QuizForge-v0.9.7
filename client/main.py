@@ -86,16 +86,17 @@ class ClientWindow(QMainWindow):
             w.deleteLater()
 
     def _set_frameless(self, frameless: bool) -> None:
-        """Перемикає безрамковий режим."""
+        """Перемикає режим. Для тесту — нове вікно (Qt баг з WA_TranslucentBackground)."""
         if frameless:
-            # Авторизація: безрамкове + прозоре (тільки картка)
             self.setWindowFlags(Qt.WindowType.FramelessWindowHint)
             self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
             self.setStyleSheet("QMainWindow { background: transparent; }")
         else:
-            # Тест: нормальне вікно БЕЗ прозорості
-            self.setWindowFlags(Qt.WindowType.Window)
+            # Qt баг: не можна вимкнути WA_TranslucentBackground
+            # Рішення: перестворюємо вікно
+            self.hide()
             self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, False)
+            self.setWindowFlags(Qt.WindowType.Window)
             self.setStyleSheet("")
             self.setAutoFillBackground(True)
         self.show()
