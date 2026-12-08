@@ -119,10 +119,10 @@ class QuizScreen(QWidget):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
+        self.setObjectName("quizScreen")
 
         # Непрозорий фон для тесту
         self.setAutoFillBackground(True)
-        self.setStyleSheet("background-color: palette(window);")
         self.db = db
         self.config = config
         self.student = student
