@@ -680,8 +680,9 @@ class TestsTab(QWidget):
             ws.cell(row_idx, 2, q["text"])
             ws.cell(row_idx, 3, q["qtype"])
             
+            q_num = row_idx - 1  # Номер питання (1-based)
             for i, opt in enumerate(opts[:6]):
-                ws.cell(row_idx, 4 + i*2, f"O{opt['id']:03d}")
+                ws.cell(row_idx, 4 + i*2, f"B{i+1}_{q_num:03d}")
                 ws.cell(row_idx, 5 + i*2, opt["text"])
             
             ws.cell(row_idx, 16, ",".join(correct_ids))

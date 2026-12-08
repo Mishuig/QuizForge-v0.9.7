@@ -350,7 +350,7 @@ def build_report(db: Database, attempt_id: int) -> Path:
             selected_raw = ans.get("selected") or ""
             try:
                 sel_ids = json.loads(selected_raw)
-                ans_id = ",".join(f"O{int(x):03d}" for x in sel_ids[:3])
+                ans_id = ",".join(f"B{j+1}_{i:03d}" for j, x in enumerate(sel_ids[:3]))
             except:
                 ans_id = "—"
             selected = _truncate(_resolve_selected(q["id"], selected_raw), 15)
