@@ -147,7 +147,8 @@ class MainWindow(QMainWindow):
             b.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
             self._topbar_layout.addWidget(b)
         self._topbar_layout.addStretch(1)
-        switch = ThemePillSwitch(width=56, height=28)
+        is_dark = ui_theme.current_theme() == "dark"
+        switch = ThemePillSwitch(width=56, height=28, is_dark=is_dark)
         switch.toggled.connect(lambda dark: ui_theme.set_theme("dark" if dark else "light"))
         self._topbar_layout.addWidget(switch)
         root.addWidget(topbar)

@@ -195,7 +195,8 @@ class QuizScreen(QWidget):
         user.setObjectName("userLabel")
         user.setMaximumWidth(280)
         top.addWidget(user)
-        switch = ThemePillSwitch(width=56, height=28)
+        is_dark = ui_theme.current_theme() == "dark"
+        switch = ThemePillSwitch(width=56, height=28, is_dark=is_dark)
         switch.toggled.connect(lambda dark: ui_theme.set_theme("dark" if dark else "light"))
         top.addWidget(switch)
 

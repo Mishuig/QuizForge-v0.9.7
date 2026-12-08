@@ -237,7 +237,8 @@ def centered_card(screen: QWidget, max_width: int = 520, min_width: int = 300):
     theme_row = QHBoxLayout()
     theme_row.setContentsMargins(0, 0, 0, 8)
     theme_row.addStretch()
-    switch = ThemePillSwitch(width=56, height=28)
+    is_dark = ui_theme.current_theme() == "dark"
+    switch = ThemePillSwitch(width=56, height=28, is_dark=is_dark)
     switch.toggled.connect(lambda dark: ui_theme.set_theme("dark" if dark else "light"))
     theme_row.addWidget(switch)
     lay.insertLayout(0, theme_row)
