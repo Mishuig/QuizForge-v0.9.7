@@ -123,11 +123,17 @@ def _fmt_dt(iso: str | None) -> str:
 
 
 def _truncate(text: str, max_len: int) -> str:
-    """Скорочує текст до max_len символів."""
-    text = (text or "").replace("\n", " ").strip()
+    """Скорочує текст до max_len, обрізаючи по останню приголосну."""
+    text = (text or "").replace("\n", " ").replace("\r", "").strip()
     if len(text) <= max_len:
         return text
-    return text[:max_len-1] + "…"
+    # Обрізаємо і шукаємо останню приголосну
+    cut = text[:max_len-3]
+    consonants = "бвгґджзйклмнпрстфхцчшщbcdfghjklmnpqrstvwxyz"
+    for i in range(len(cut)-1, max(0, len(cut)-10), -1):
+        if cut[i].lower() in consonants:
+            return cut[:i+1] + "…"
+    return cut + "…"
 
 
 def _fmt_duration(seconds: int) -> str:
@@ -334,7 +340,7 @@ def build_report(db: Database, attempt_id: int) -> Path:
         ans = answers.get(q["id"])
         sec = int(qtimes.get(q["id"], 0))
         q_id = f"Q{q['id']:03d}"
-        preview = _truncate(q["text"], 40)
+        preview = _truncate(q["text"], 25)
         if not ans or not (ans.get("selected") or "").strip():
             result = "—"
             pts = "0"
@@ -347,7 +353,7 @@ def build_report(db: Database, attempt_id: int) -> Path:
                 ans_id = ",".join(f"O{int(x):03d}" for x in sel_ids[:3])
             except:
                 ans_id = "—"
-            selected = _truncate(_resolve_selected(q["id"], selected_raw), 20)
+            selected = _truncate(_resolve_selected(q["id"], selected_raw), 15)
             is_ok = ans.get("is_correct")
             pts_val = ans.get("points_awarded") or 0
             if is_ok == 1:
