@@ -86,13 +86,14 @@ class ClientWindow(QMainWindow):
             w.deleteLater()
 
     def _set_frameless(self, frameless: bool) -> None:
-        """Перемикає безрамковий режим без прозорості (щоб тема працювала)."""
+        """Перемикає безрамковий режим. Вікно прозоре, картка непрозора."""
         if frameless:
             self.setWindowFlags(Qt.WindowType.FramelessWindowHint)
-            # НЕ використовуємо WA_TranslucentBackground — ламає тему
-            self.setStyleSheet("QMainWindow { background-color: palette(window); }")
+            self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+            self.setStyleSheet("QMainWindow { background: transparent; }")
         else:
             self.setWindowFlags(Qt.WindowType.Window)
+            self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, False)
             self.setStyleSheet("")
         self.show()
 

@@ -36,6 +36,10 @@ QFrame#card, QWidget#card {
     border-radius: 12px;
     min-width: 180px;
 }
+/* Картка завжди непрозора */
+QWidget#card {
+    background-color: @SURFACE@;
+}
 QFrame#card QLabel, QWidget#card QLabel { background: transparent; }
 
 /* ---------- Поля (гнучкі) ---------- */
