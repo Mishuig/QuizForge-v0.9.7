@@ -147,7 +147,33 @@ class ClientWindow(QMainWindow):
         self.stack.setCurrentWidget(screen)
 
     def _start_test(self, student: dict, test: dict) -> None:
-        self._set_frameless(False)
+        # Qt баг: WA_TranslucentBackground не можна вимкнути
+        # Створюємо нове вікно для тесту
+        self._create_quiz_window(student, test)
+        return
+
+    def _create_quiz_window(self, student: dict, test: dict) -> None:
+        """Створює окреме вікно для тесту (без прозорості)."""
+        # Ховаємо авторизаційне вікно
+        self.hide()
+        
+        # Створюємо нове вікно для тесту
+        self._quiz_window = QMainWindow()
+        self._quiz_window.setWindowTitle("QuizForge — Тест")
+        self._quiz_window.setWindowIcon(self.windowIcon())
+        self._quiz_window.setMinimumSize(720, 520)
+        self._quiz_window.resize(960, 720)
+        # НЕ встановлюємо WA_TranslucentBackground — вікно непрозоре
+        self._quiz_window.setAutoFillBackground(True)
+        
+        # Переносимо стек у нове вікно
+        self._quiz_window.setCentralWidget(self.stack)
+        self._quiz_window.show()
+        
+        # Продовжуємо логіку тесту
+        self._start_test_impl(student, test)
+
+    def _start_test_impl(self, student: dict, test: dict) -> None:
         attempt_id = self.db.insert(
             "attempts",
             {
@@ -225,6 +251,12 @@ class ClientWindow(QMainWindow):
             logger.exception("Не вдалося активувати lockdown")
 
     def _on_quiz_finished(self) -> None:
+        # Закриваємо вікно тесту і повертаємо авторизаційне
+        if hasattr(self, "_quiz_window") and self._quiz_window:
+            self.setCentralWidget(self.stack)
+            self._quiz_window.close()
+            self._quiz_window = None
+            self.show()
         if self._lockdown:
             try:
                 self._lockdown.deactivate()
