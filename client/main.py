@@ -86,15 +86,18 @@ class ClientWindow(QMainWindow):
             w.deleteLater()
 
     def _set_frameless(self, frameless: bool) -> None:
-        """Перемикає безрамковий режим. Вікно прозоре, картка непрозора."""
+        """Перемикає безрамковий режим."""
         if frameless:
+            # Авторизація: безрамкове + прозоре (тільки картка)
             self.setWindowFlags(Qt.WindowType.FramelessWindowHint)
             self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
             self.setStyleSheet("QMainWindow { background: transparent; }")
         else:
+            # Тест: нормальне вікно БЕЗ прозорості
             self.setWindowFlags(Qt.WindowType.Window)
             self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, False)
             self.setStyleSheet("")
+            self.setAutoFillBackground(True)
         self.show()
 
     def _show_email_screen(self) -> None:
