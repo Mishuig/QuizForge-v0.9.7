@@ -85,7 +85,16 @@ class ClientWindow(QMainWindow):
             self.stack.removeWidget(w)
             w.deleteLater()
 
+    def _set_frameless(self, frameless: bool) -> None:
+        """Перемикає безрамковий режим."""
+        if frameless:
+            self.setWindowFlags(Qt.WindowType.FramelessWindowHint)
+        else:
+            self.setWindowFlags(Qt.WindowType.Window)
+        self.show()
+
     def _show_email_screen(self) -> None:
+        self._set_frameless(True)
         self._clear_stack()
         screen = EmailScreen(
             self.otp,
@@ -129,6 +138,7 @@ class ClientWindow(QMainWindow):
         self.stack.setCurrentWidget(screen)
 
     def _start_test(self, student: dict, test: dict) -> None:
+        self._set_frameless(False)
         attempt_id = self.db.insert(
             "attempts",
             {
