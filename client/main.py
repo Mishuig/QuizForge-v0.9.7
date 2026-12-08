@@ -86,11 +86,14 @@ class ClientWindow(QMainWindow):
             w.deleteLater()
 
     def _set_frameless(self, frameless: bool) -> None:
-        """Перемикає безрамковий режим."""
+        """Перемикає безрамковий режим без прозорості (щоб тема працювала)."""
         if frameless:
             self.setWindowFlags(Qt.WindowType.FramelessWindowHint)
+            # НЕ використовуємо WA_TranslucentBackground — ламає тему
+            self.setStyleSheet("QMainWindow { background-color: palette(window); }")
         else:
             self.setWindowFlags(Qt.WindowType.Window)
+            self.setStyleSheet("")
         self.show()
 
     def _show_email_screen(self) -> None:
@@ -238,6 +241,7 @@ class ClientWindow(QMainWindow):
                 f"attempt_id={self._attempt_id}",
             )
 
+        self._set_frameless(True)  # Картка без вікна
         self._clear_stack()
         screen = FinishedScreen(self.config, score_info=score_info)
         self.stack.addWidget(screen)
