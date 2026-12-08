@@ -78,7 +78,7 @@ def _create_option_widget(text: str, option_id: int, is_radio: bool):
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setMaximumHeight(180)
-        scroll.setStyleSheet("QScrollArea { border: 1px solid #E2E8F0; border-radius: 6px; background: transparent; }")
+        scroll.setStyleSheet("QScrollArea { border: 1px solid palette(mid); border-radius: 6px; }")
         
         label = QLabel(text)
         label.setWordWrap(True)
@@ -245,7 +245,7 @@ class QuizScreen(QWidget):
         self.question_scroll = QScrollArea()
         self.question_scroll.setWidgetResizable(True)
         self.question_scroll.setMaximumHeight(200)
-        self.question_scroll.setStyleSheet("QScrollArea { border: none; background: transparent; }")
+        self.question_scroll.setStyleSheet("QScrollArea { border: none; }")
         self.question_scroll.setWidget(self.question_label)
         col.addWidget(self.question_scroll)
         col.addSpacing(6)
