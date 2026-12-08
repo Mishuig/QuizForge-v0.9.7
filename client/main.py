@@ -131,6 +131,7 @@ class ClientWindow(QMainWindow):
             self._show_email_screen()
             return
         test = dict(test)
+        self._set_frameless(True)  # Згода теж безрамкова
         self._clear_stack()
         screen = ConsentScreen(
             student=student,
