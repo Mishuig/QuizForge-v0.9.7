@@ -113,6 +113,11 @@ class Lockdown:
             logger.exception("SetTopmost")
 
         try:
+            self._hide_taskbar()
+        except Exception:
+            logger.exception("HideTaskbar")
+
+        try:
             self._disable_taskmgr()
         except Exception:
             logger.exception("DisableTaskMgr")
@@ -187,6 +192,11 @@ class Lockdown:
             logger.exception("RestoreStartMenu")
 
         try:
+            self._show_taskbar()
+        except Exception:
+            logger.exception("ShowTaskbar")
+
+        try:
             self._set_topmost(False)
         except Exception:
             logger.exception("ClearTopmost")
@@ -200,6 +210,32 @@ class Lockdown:
             atexit.unregister(self._atexit_restore)
         except Exception:
             pass
+
+    def _hide_taskbar(self) -> None:
+        """Ховає панель задач."""
+        if not IS_WINDOWS:
+            return
+        try:
+            hwnd = user32.FindWindowW("Shell_TrayWnd", None)
+            if hwnd:
+                user32.ShowWindow(hwnd, 0)  # SW_HIDE
+                self._taskbar_hidden = True
+                logger.info("Taskbar сховано")
+        except Exception:
+            logger.exception("Hide Taskbar")
+
+    def _show_taskbar(self) -> None:
+        """Показує панель задач."""
+        if not IS_WINDOWS or not getattr(self, "_taskbar_hidden", False):
+            return
+        try:
+            hwnd = user32.FindWindowW("Shell_TrayWnd", None)
+            if hwnd:
+                user32.ShowWindow(hwnd, 5)  # SW_SHOW
+                self._taskbar_hidden = False
+                logger.info("Taskbar показано")
+        except Exception:
+            logger.exception("Show Taskbar")
 
     def _set_topmost(self, topmost: bool) -> None:
         """Робить вікно topmost через Windows API (не чіпає Qt flags)."""
@@ -357,6 +393,7 @@ class Lockdown:
 
     def _atexit_restore(self) -> None:
         self._restore_start_menu()
+        self._show_taskbar()
         """Гарантоване відновлення при виході процесу."""
         try:
             self._restore_taskmgr()
