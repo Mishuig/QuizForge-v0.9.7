@@ -108,6 +108,11 @@ class Lockdown:
             logger.exception("Fullscreen")
 
         try:
+            self._set_topmost(True)
+        except Exception:
+            logger.exception("SetTopmost")
+
+        try:
             self._disable_taskmgr()
         except Exception:
             logger.exception("DisableTaskMgr")
@@ -182,6 +187,11 @@ class Lockdown:
             logger.exception("RestoreStartMenu")
 
         try:
+            self._set_topmost(False)
+        except Exception:
+            logger.exception("ClearTopmost")
+
+        try:
             self._exit_fullscreen()
         except Exception:
             logger.exception("Exit fullscreen")
@@ -191,10 +201,28 @@ class Lockdown:
         except Exception:
             pass
 
+    def _set_topmost(self, topmost: bool) -> None:
+        """Робить вікно topmost через Windows API (не чіпає Qt flags)."""
+        if not IS_WINDOWS:
+            return
+        try:
+            hwnd = int(self.window.winId())
+            HWND_TOPMOST = -1
+            HWND_NOTOPMOST = -2
+            SWP_NOMOVE = 0x0002
+            SWP_NOSIZE = 0x0001
+            flag = HWND_TOPMOST if topmost else HWND_NOTOPMOST
+            user32.SetWindowPos(hwnd, flag, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE)
+            if topmost:
+                user32.SetForegroundWindow(hwnd)
+        except Exception:
+            logger.exception("SetTopmost")
+
     def enforce(self) -> None:
         """Повертає вікно на весь екран, якщо його згорнули/зменшили/сховали."""
         if not self._active:
             return
+        self._set_topmost(True)  # Перевиставити topmost
         w = self.window
         try:
             if w.isMinimized() or not w.isFullScreen() or not w.isVisible():
