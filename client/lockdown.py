@@ -469,9 +469,27 @@ class Lockdown:
             logger.exception("Відновлення DisableTaskMgr")
 
     def _atexit_restore(self) -> None:
-        self._restore_start_menu()
-        self._restore_win_key()
-        self._show_taskbar()
+        """Відновлює все при будь-якому виході."""
+        try:
+            self._restore_start_menu()
+        except Exception:
+            pass
+        try:
+            self._restore_win_key()
+        except Exception:
+            pass
+        try:
+            self._show_taskbar()
+        except Exception:
+            pass
+        # Примусово показати taskbar через Windows API
+        try:
+            if IS_WINDOWS:
+                hwnd = user32.FindWindowW("Shell_TrayWnd", None)
+                if hwnd:
+                    user32.ShowWindow(hwnd, 5)  # SW_SHOW
+        except Exception:
+            pass
         """Гарантоване відновлення при виході процесу."""
         try:
             self._restore_taskmgr()
