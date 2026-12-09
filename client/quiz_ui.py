@@ -173,26 +173,25 @@ class QuizScreen(QWidget):
         self._apply_font_size()
 
     def _apply_font_size(self):
-        """Застосувати розмір шрифту до питання і відповідей (безпечно)."""
+        """Застосувати розмір шрифту до питання і відповідей."""
+        # Безпечне отримання розміру
         try:
-            size = max(12, min(22, self._font_size))  # Обмежити діапазон
-            style = f"font-size: {size}px; line-height: 1.4;"
-            # Питання
-            if hasattr(self, "question_label") and self.question_label:
-                self.question_label.setStyleSheet(style)
-            # Варіанти відповідей — той самий розмір
-            if hasattr(self, "answers_layout") and self.answers_layout:
-                for i in range(self.answers_layout.count()):
-                    try:
-                        item = self.answers_layout.itemAt(i)
-                        if item and item.widget():
-                            for child in item.widget().findChildren(QLabel):
-                                if child and child.objectName() not in ("recDot", "debugBar"):
-                                    child.setStyleSheet(style)
-                    except Exception:
-                        continue  # Пропустити проблемний елемент
-        except Exception:
-            pass  # Не падати
+            size = max(12, min(22, int(self._font_size)))
+        except (ValueError, TypeError):
+            size = 16  # Дефолт при помилці
+        style = f"font-size: {size}px; line-height: 1.4;"
+        # Питання
+        if hasattr(self, "question_label") and self.question_label:
+            self.question_label.setStyleSheet(style)
+        # Варіанти відповідей
+        if hasattr(self, "answers_layout") and self.answers_layout:
+            for i in range(self.answers_layout.count()):
+                item = self.answers_layout.itemAt(i)
+                if not item or not item.widget():
+                    continue
+                for child in item.widget().findChildren(QLabel):
+                    if child and child.objectName() not in ("recDot", "debugBar"):
+                        child.setStyleSheet(style)
 
     def _build_ui(self) -> None:
         root = QVBoxLayout(self)
