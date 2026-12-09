@@ -128,6 +128,11 @@ class Lockdown:
             logger.exception("DisableStartMenu")
 
         try:
+            self._disable_win_key()
+        except Exception:
+            logger.exception("DisableWinKey")
+
+        try:
             self._install_keyboard_hook()
         except Exception:
             logger.exception("Keyboard hook")
@@ -190,6 +195,11 @@ class Lockdown:
             self._restore_start_menu()
         except Exception:
             logger.exception("RestoreStartMenu")
+
+        try:
+            self._restore_win_key()
+        except Exception:
+            logger.exception("RestoreWinKey")
 
         try:
             self._show_taskbar()
@@ -354,6 +364,52 @@ class Lockdown:
         except Exception:
             logger.exception("DisableTaskMgr")
 
+    def _disable_win_key(self) -> None:
+        """Вимикає Win key через реєстр (додатковий захист)."""
+        if not IS_WINDOWS:
+            return
+        try:
+            import winreg
+            key = winreg.CreateKeyEx(
+                winreg.HKEY_CURRENT_USER,
+                r"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer",
+                0, winreg.KEY_SET_VALUE
+            )
+            # Scancode Map для блокування Win key
+            # Це блокує обидві Win клавіші
+            scancode_map = bytes([
+                0x00, 0x00, 0x00, 0x00,  # Header
+                0x00, 0x00, 0x00, 0x00,  # Header
+                0x03, 0x00, 0x00, 0x00,  # 3 entries
+                0x00, 0x00, 0x5B, 0xE0,  # Left Win -> Null
+                0x00, 0x00, 0x5C, 0xE0,  # Right Win -> Null
+                0x00, 0x00, 0x00, 0x00,  # Terminator
+            ])
+            winreg.SetValueEx(key, "Scancode Map", 0, winreg.REG_BINARY, scancode_map)
+            winreg.CloseKey(key)
+            self._win_key_disabled = True
+            logger.info("Win key вимкнено через реєстр")
+        except Exception:
+            logger.exception("Disable Win key")
+
+    def _restore_win_key(self) -> None:
+        """Відновлює Win key."""
+        if not IS_WINDOWS or not getattr(self, "_win_key_disabled", False):
+            return
+        try:
+            import winreg
+            key = winreg.OpenKey(
+                winreg.HKEY_CURRENT_USER,
+                r"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer",
+                0, winreg.KEY_SET_VALUE
+            )
+            winreg.DeleteValue(key, "Scancode Map")
+            winreg.CloseKey(key)
+            self._win_key_disabled = False
+            logger.info("Win key відновлено")
+        except Exception:
+            logger.exception("Restore Win key")
+
     def _disable_start_menu(self) -> None:
         """Вимикає Start Menu через реєстр."""
         if not IS_WINDOWS:
@@ -414,6 +470,7 @@ class Lockdown:
 
     def _atexit_restore(self) -> None:
         self._restore_start_menu()
+        self._restore_win_key()
         self._show_taskbar()
         """Гарантоване відновлення при виході процесу."""
         try:
@@ -519,17 +576,26 @@ class Lockdown:
 
         @LowLevelKeyboardProc
         def hook_proc(nCode, wParam, lParam):
-            if nCode == HC_ACTION and wParam in (WM_KEYDOWN, WM_SYSKEYDOWN):
+            if nCode == HC_ACTION:
                 kb = ctypes.cast(lParam, ctypes.POINTER(KBDLLHOOKSTRUCT)).contents
-                blocked = _is_blocked(kb.vkCode, kb.flags)
-                if blocked:
-                    # Порушення в головному потоці Qt — через сигнал складно,
-                    # викликаємо напряму (on_violation має бути thread-safe або через QueuedConnection)
-                    try:
-                        lockdown_ref.on_violation("blocked_key", blocked)
-                    except Exception:
-                        pass
-                    return 1  # block
+                vk = kb.vkCode
+                # Блокувати Win key на KEYDOWN і KEYUP
+                if vk in (VK_LWIN, VK_RWIN):
+                    if wParam in (WM_KEYDOWN, WM_SYSKEYDOWN):
+                        try:
+                            lockdown_ref.on_violation("blocked_key", "Win")
+                        except Exception:
+                            pass
+                    return 1  # Блокувати завжди
+                # Інші клавіші
+                if wParam in (WM_KEYDOWN, WM_SYSKEYDOWN):
+                    blocked = _is_blocked(vk, kb.flags)
+                    if blocked:
+                        try:
+                            lockdown_ref.on_violation("blocked_key", blocked)
+                        except Exception:
+                            pass
+                        return 1
             return user32.CallNextHookEx(None, nCode, wParam, lParam)
 
         self._hook_proc = hook_proc  # запобігти GC
