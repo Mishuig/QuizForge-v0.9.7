@@ -94,7 +94,11 @@ class ClientWindow(QMainWindow):
         if self.isFullScreen():
             return
         bg = "#0B0F17" if theme == "dark" else "#F4F6FA"
-        self.setStyleSheet(f"QMainWindow {{ background-color: {bg}; }}")
+        surface = "#131A26" if theme == "dark" else "#FFFFFF"
+        self.setStyleSheet(f"""
+            QMainWindow {{ background-color: {bg}; }}
+            QWidget#card {{ background-color: {surface}; }}
+        """)
 
     def _set_card_mode(self, card_mode: bool) -> None:
         """Картка = вікно під розмір. Тест = fullscreen."""
