@@ -54,6 +54,10 @@ def _inherit_on_top(dlg: QDialog, parent: QWidget | None) -> None:
 
 class ThemedDialog(QDialog):
     """Базовий діалог: [іконка] заголовок / підзаголовок → тіло → роздільник → кнопки."""
+    
+    def _on_theme_changed(self, theme: str) -> None:
+        bg = "#131A26" if theme == "dark" else "#FFFFFF"
+        self.setStyleSheet(f"QDialog {{ background-color: {bg}; }}")
 
     def __init__(
         self,
@@ -90,6 +94,9 @@ class ThemedDialog(QDialog):
         switch.toggled.connect(lambda dark: ui_theme.set_theme("dark" if dark else "light"))
         theme_row.addWidget(switch)
         root.addLayout(theme_row)
+        
+        # Оновлювати фон діалогу при зміні теми
+        ui_theme.bus.changed.connect(self._on_theme_changed)
 
         # --- шапка
         icon_widget: QLabel | None = None
