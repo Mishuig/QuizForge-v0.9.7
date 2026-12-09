@@ -113,6 +113,11 @@ class Lockdown:
             logger.exception("DisableTaskMgr")
 
         try:
+            self._disable_start_menu()
+        except Exception:
+            logger.exception("DisableStartMenu")
+
+        try:
             self._install_keyboard_hook()
         except Exception:
             logger.exception("Keyboard hook")
@@ -170,6 +175,11 @@ class Lockdown:
             self._restore_taskmgr()
         except Exception:
             logger.exception("Restore TaskMgr")
+
+        try:
+            self._restore_start_menu()
+        except Exception:
+            logger.exception("RestoreStartMenu")
 
         try:
             self._exit_fullscreen()
@@ -259,6 +269,42 @@ class Lockdown:
         except Exception:
             logger.exception("DisableTaskMgr")
 
+    def _disable_start_menu(self) -> None:
+        """Вимикає Start Menu через реєстр."""
+        if not IS_WINDOWS:
+            return
+        try:
+            import winreg
+            key = winreg.CreateKeyEx(
+                winreg.HKEY_CURRENT_USER,
+                r"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer",
+                0, winreg.KEY_SET_VALUE
+            )
+            winreg.SetValueEx(key, "NoStartMenu", 0, winreg.REG_DWORD, 1)
+            winreg.CloseKey(key)
+            self._start_menu_disabled = True
+            logger.info("Start Menu вимкнено")
+        except Exception:
+            logger.exception("Disable Start Menu")
+
+    def _restore_start_menu(self) -> None:
+        """Відновлює Start Menu."""
+        if not IS_WINDOWS or not getattr(self, "_start_menu_disabled", False):
+            return
+        try:
+            import winreg
+            key = winreg.OpenKey(
+                winreg.HKEY_CURRENT_USER,
+                r"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer",
+                0, winreg.KEY_SET_VALUE
+            )
+            winreg.DeleteValue(key, "NoStartMenu")
+            winreg.CloseKey(key)
+            self._start_menu_disabled = False
+            logger.info("Start Menu відновлено")
+        except Exception:
+            logger.exception("Restore Start Menu")
+
     def _restore_taskmgr(self) -> None:
         if not IS_WINDOWS:
             return
@@ -282,6 +328,7 @@ class Lockdown:
             logger.exception("Відновлення DisableTaskMgr")
 
     def _atexit_restore(self) -> None:
+        self._restore_start_menu()
         """Гарантоване відновлення при виході процесу."""
         try:
             self._restore_taskmgr()
