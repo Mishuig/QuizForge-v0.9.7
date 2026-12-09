@@ -15,6 +15,11 @@ def test_lockdown_methods_exist():
     assert hasattr(Lockdown, "_hide_taskbar")
     assert hasattr(Lockdown, "_show_taskbar")
 
+def test_force_fullscreen_exists():
+    """Перевіряє наявність методу fullscreen."""
+    from client.lockdown import Lockdown
+    assert hasattr(Lockdown, "_force_fullscreen")
+
 def test_vk_constants():
     """Перевіряє константи клавіш."""
     from client.lockdown import VK_LWIN, VK_RWIN, VK_TAB, VK_ESCAPE
