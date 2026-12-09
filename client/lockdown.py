@@ -448,6 +448,15 @@ class Lockdown:
             # PrintScreen
             if vk == VK_SNAPSHOT:
                 return "PrintScreen"
+            # F1-F12 (системні функції)
+            if 0x70 <= vk <= 0x7B:
+                return f"F{vk - 0x6F}"
+            # Ctrl+Alt+Delete (спроба, хоча SAS не блокується)
+            if ctrl and alt and vk == 0x2E:  # VK_DELETE
+                return "Ctrl+Alt+Del"
+            # Alt+Space (системне меню)
+            if alt and vk == 0x20:  # VK_SPACE
+                return "Alt+Space"
             return None
 
         @LowLevelKeyboardProc
