@@ -173,16 +173,20 @@ class QuizScreen(QWidget):
         self._apply_font_size()
 
     def _apply_font_size(self):
-        """Застосувати розмір шрифту."""
-        if hasattr(self, "question_label"):
-            self.question_label.setStyleSheet(f"font-size: {self._font_size}px; line-height: 1.5;")
-        # Оновити варіанти
-        if hasattr(self, "options_layout"):
-            for i in range(self.options_layout.count()):
-                item = self.options_layout.itemAt(i)
-                if item and item.widget():
-                    for child in item.widget().findChildren(QLabel):
-                        child.setStyleSheet(f"font-size: {self._font_size - 2}px;")
+        """Застосувати розмір шрифту (безпечно)."""
+        try:
+            if hasattr(self, "question_label") and self.question_label:
+                self.question_label.setStyleSheet(f"font-size: {self._font_size}px; line-height: 1.5;")
+            # Оновити варіанти
+            if hasattr(self, "options_layout") and self.options_layout:
+                for i in range(self.options_layout.count()):
+                    item = self.options_layout.itemAt(i)
+                    if item and item.widget():
+                        for child in item.widget().findChildren(QLabel):
+                            if child:
+                                child.setStyleSheet(f"font-size: {max(10, self._font_size - 2)}px;")
+        except Exception:
+            pass  # Не падати при помилці
 
     def _build_ui(self) -> None:
         root = QVBoxLayout(self)
@@ -282,7 +286,8 @@ class QuizScreen(QWidget):
         # Scroll area для довгих питань
         self.question_scroll = QScrollArea()
         self.question_scroll.setWidgetResizable(True)
-        self.question_scroll.setMaximumHeight(200)
+        self.question_scroll.setMinimumHeight(100)
+        self.question_scroll.setMaximumHeight(400)  # Більше місця
         self.question_scroll.setStyleSheet("QScrollArea { border: none; }")
         self.question_scroll.setWidget(self.question_label)
         col.addWidget(self.question_scroll)
