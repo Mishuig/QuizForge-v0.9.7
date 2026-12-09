@@ -182,9 +182,8 @@ class QuizScreen(QWidget):
             else:
                 self._font_size = max(9, self._font_size - 1)
             self._update_font_size()
-            event.accept()
-        else:
-            super().wheelEvent(event)
+        # Завжди приймаємо подію щоб не закривало вікно
+        event.accept()
     
     def _update_font_size(self):
         """Оновлює розмір шрифту питання і варіантів."""
