@@ -91,17 +91,25 @@ class EmailDialog(BaseAuthDialog):
         email = self.email_edit.text().strip()
         if not email:
             self.status.setText("Введіть адресу.")
+            self.status.setStyleSheet("color: #EF4444;")
+            return
+        if "@" not in email:
+            self.status.setText("Невірний формат пошти.")
+            self.status.setStyleSheet("color: #EF4444;")
             return
         self.btn.setEnabled(False)
         self.status.setText("Надсилаємо код…")
+        self.status.setStyleSheet("")
         try:
-            student, code = self.otp.request_code(email)
+            code, student = self.otp.request_code(email)
         except OtpSendLimit as exc:
             self.status.setText(str(exc))
+            self.status.setStyleSheet("color: #F59E0B;")
             self.btn.setEnabled(True)
             return
-        except Exception:
-            self.status.setText("Помилка. Спробуйте пізніше.")
+        except Exception as exc:
+            self.status.setText(f"Помилка: {exc}")
+            self.status.setStyleSheet("color: #EF4444;")
             self.btn.setEnabled(True)
             return
         self.email = email

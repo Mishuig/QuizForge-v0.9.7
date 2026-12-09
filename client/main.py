@@ -377,7 +377,8 @@ def main() -> int:
         logger.exception("retry_unsent_reports")
 
     window = ClientWindow(db, config, org_name)
-    window.show()
+    # Вікно показується тільки при старті тесту
+    # window.show()
     return app.exec()
 
 
