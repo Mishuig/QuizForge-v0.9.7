@@ -150,6 +150,7 @@ class ClientWindow(QMainWindow):
             self._show_email_screen()
             return
         test = dict(test)
+        self._set_card_mode(True)  # Згода теж картка
         self._clear_stack()
         screen = ConsentScreen(
             student=student,
@@ -261,6 +262,7 @@ class ClientWindow(QMainWindow):
                 f"attempt_id={self._attempt_id}",
             )
 
+        self._set_card_mode(True)  # Завершення теж картка
         self._clear_stack()
         screen = FinishedScreen(self.config, score_info=score_info)
         self.stack.addWidget(screen)
