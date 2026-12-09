@@ -130,6 +130,7 @@ class QuizScreen(QWidget):
         self.test = test
         self.questions = questions  # already ordered / shuffled
         self.on_finished = on_finished
+        self._font_size = 16  # Дефолт 16, діапазон 12-22
         self.partial_credit = bool(config.get("partial_credit", False))
         self.violation_threshold = int(test.get("violation_threshold") or 5)
         self.screenshot_quality = int(config.get("screenshot_quality", 70))
@@ -160,6 +161,28 @@ class QuizScreen(QWidget):
         self._start_timers()
         self._start_monitors()
         self._show_question(0)
+
+    def _font_increase(self):
+        """Збільшити шрифт (макс 22)."""
+        self._font_size = min(22, self._font_size + 1)
+        self._apply_font_size()
+
+    def _font_decrease(self):
+        """Зменшити шрифт (мін 12)."""
+        self._font_size = max(12, self._font_size - 1)
+        self._apply_font_size()
+
+    def _apply_font_size(self):
+        """Застосувати розмір шрифту."""
+        if hasattr(self, "question_label"):
+            self.question_label.setStyleSheet(f"font-size: {self._font_size}px; line-height: 1.5;")
+        # Оновити варіанти
+        if hasattr(self, "options_layout"):
+            for i in range(self.options_layout.count()):
+                item = self.options_layout.itemAt(i)
+                if item and item.widget():
+                    for child in item.widget().findChildren(QLabel):
+                        child.setStyleSheet(f"font-size: {self._font_size - 2}px;")
 
     def _build_ui(self) -> None:
         root = QVBoxLayout(self)
@@ -199,6 +222,21 @@ class QuizScreen(QWidget):
         switch = ThemePillSwitch(width=56, height=28, is_dark=is_dark)
         switch.toggled.connect(lambda dark: ui_theme.set_theme("dark" if dark else "light"))
         top.addWidget(switch)
+
+        # Кнопки зміни шрифту
+        btn_font_down = QPushButton("A-")
+        btn_font_down.setFixedSize(32, 28)
+        btn_font_down.setStyleSheet("font-size: 11px; font-weight: bold;")
+        btn_font_down.setToolTip("Зменшити шрифт")
+        btn_font_down.clicked.connect(self._font_decrease)
+        top.addWidget(btn_font_down)
+        
+        btn_font_up = QPushButton("A+")
+        btn_font_up.setFixedSize(32, 28)
+        btn_font_up.setStyleSheet("font-size: 11px; font-weight: bold;")
+        btn_font_up.setToolTip("Збільшити шрифт")
+        btn_font_up.clicked.connect(self._font_increase)
+        top.addWidget(btn_font_up)
 
         self.timer_label = QLabel()
         self.timer_label.setObjectName("timerLabel")
