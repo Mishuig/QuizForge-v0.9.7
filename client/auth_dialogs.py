@@ -7,6 +7,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
 from core.otp import OtpInvalid, OtpSendLimit
+from core.mailer import MailerError, send_email
 from core.ui_kit import align_center, brand_row, field
 from core.theme_switch import ThemePillSwitch
 from core import ui_theme
@@ -112,9 +113,36 @@ class EmailDialog(BaseAuthDialog):
             self.status.setStyleSheet("color: #EF4444;")
             self.btn.setEnabled(True)
             return
+        
+        # Відправляємо email
+        try:
+            self._send_otp_email(email, code)
+        except MailerError as exc:
+            self.status.setText(f"Не вдалося надіслати: {exc}")
+            self.status.setStyleSheet("color: #EF4444;")
+            self.btn.setEnabled(True)
+            return
+        except Exception as exc:
+            self.status.setText(f"Помилка відправки: {exc}")
+            self.status.setStyleSheet("color: #EF4444;")
+            self.btn.setEnabled(True)
+            return
+        
         self.email = email
         self.student = student
         self.accept()
+    
+    def _send_otp_email(self, email: str, code: str) -> None:
+        org = (self.config.get("organization") or {}).get("name") or "QuizForge"
+        ttl = self.otp.ttl_minutes
+        subject = f"[{org}] Код для входу до тесту"
+        body = f"Ваш код: {code}\n\nКод дійсний {ttl} хв.\n\n— {org}"
+        send_email(self.config, email, subject, body)
+        # Дублюємо адміну
+        smtp_cfg = self.config.get("smtp") or {}
+        admin_email = smtp_cfg.get("from_address") or ""
+        if admin_email and admin_email.lower() != email.lower():
+            send_email(self.config, admin_email, f"[{org}] Код для {email}", f"Код для {email}: {code}")
 
 
 class CodeDialog(BaseAuthDialog):
@@ -182,10 +210,18 @@ class CodeDialog(BaseAuthDialog):
     
     def _resend(self) -> None:
         try:
-            self.otp.request_code(self.email)
+            code, _ = self.otp.request_code(self.email)
+            # Відправляємо email
+            org = (self.config.get("organization") or {}).get("name") or "QuizForge"
+            ttl = self.otp.ttl_minutes
+            subject = f"[{org}] Код для входу до тесту"
+            body = f"Ваш код: {code}\n\nКод дійсний {ttl} хв.\n\n— {org}"
+            send_email(self.config, self.email, subject, body)
             self.status.setText("Код надіслано повторно.")
+            self.status.setStyleSheet("color: #10B981;")
         except Exception as exc:
-            self.status.setText(str(exc))
+            self.status.setText(f"Помилка: {exc}")
+            self.status.setStyleSheet("color: #EF4444;")
 
 
 class ConsentDialog(BaseAuthDialog):
