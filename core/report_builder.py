@@ -335,7 +335,7 @@ def build_report(db: Database, attempt_id: int) -> Path:
 
     # Об'єднана таблиця: результати + час
     story.append(Paragraph("Результати по питаннях", styles["STHeading"]))
-    combined_rows = [["Q_ID", "Питання", "В_ID", "Відповідь", "Рез.", "Бали", "Час"]]
+    combined_rows = [["Q_ID", "Питання", "В_ID", "Відповідь", "Бали", "Час"]]
     for i, q in enumerate(questions, start=1):
         ans = answers.get(q["id"])
         sec = int(qtimes.get(q["id"], 0))
@@ -356,17 +356,11 @@ def build_report(db: Database, attempt_id: int) -> Path:
             selected = _truncate(_resolve_selected(q["id"], selected_raw), 15)
             is_ok = ans.get("is_correct")
             pts_val = ans.get("points_awarded") or 0
-            if is_ok == 1:
-                result = "✓"
-            elif pts_val > 0:
-                result = "~"
-            else:
-                result = "✗"
             pts = f"{pts_val:g}"
-        combined_rows.append([q_id, preview, ans_id, selected, result, pts, _fmt_duration(sec)])
+        combined_rows.append([q_id, preview, ans_id, selected, pts, _fmt_duration(sec)])
 
     if len(combined_rows) > 1:
-        ct = Table(combined_rows, colWidths=[12 * mm, 42 * mm, 20 * mm, 32 * mm, 12 * mm, 12 * mm, 18 * mm])
+        ct = Table(combined_rows, colWidths=[12 * mm, 50 * mm, 20 * mm, 42 * mm, 14 * mm, 18 * mm])
         ct.setStyle(
             TableStyle(
                 [
