@@ -255,20 +255,25 @@ class Lockdown:
             logger.exception("SetTopmost")
 
     def _force_fullscreen(self) -> None:
-        """Примусово розтягує вікно на весь екран (враховує DPI)."""
+        """Примусово розтягує вікно на весь екран (враховує DPI і кілька моніторів)."""
         if not IS_WINDOWS:
             return
         try:
             hwnd = int(self.window.winId())
-            # Отримуємо розмір екрану
-            SM_CXSCREEN = 0
-            SM_CYSCREEN = 1
-            width = user32.GetSystemMetrics(SM_CXSCREEN)
-            height = user32.GetSystemMetrics(SM_CYSCREEN)
-            # Встановлюємо позицію і розмір
+            # Віртуальний екран (всі монітори)
+            SM_XVIRTUALSCREEN = 76
+            SM_YVIRTUALSCREEN = 77
+            SM_CXVIRTUALSCREEN = 78
+            SM_CYVIRTUALSCREEN = 79
+            x = user32.GetSystemMetrics(SM_XVIRTUALSCREEN)
+            y = user32.GetSystemMetrics(SM_YVIRTUALSCREEN)
+            width = user32.GetSystemMetrics(SM_CXVIRTUALSCREEN)
+            height = user32.GetSystemMetrics(SM_CYVIRTUALSCREEN)
+            # Встановлюємо позицію і розмір на всі монітори
             HWND_TOPMOST = -1
             SWP_SHOWWINDOW = 0x0040
-            user32.SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, width, height, SWP_SHOWWINDOW)
+            user32.SetWindowPos(hwnd, HWND_TOPMOST, x, y, width, height, SWP_SHOWWINDOW)
+            logger.info("Fullscreen: %dx%d at (%d,%d)", width, height, x, y)
         except Exception:
             logger.exception("Force fullscreen")
 
