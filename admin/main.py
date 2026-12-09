@@ -107,6 +107,10 @@ class PasswordDialog(ThemedDialog):
 
 
 class MainWindow(QMainWindow):
+    def _on_theme_changed(self, theme: str) -> None:
+        bg = "#0B0F17" if theme == "dark" else "#F4F6FA"
+        self.setStyleSheet(f"QMainWindow {{ background-color: {bg}; }}")
+
     def __init__(self, db, config, org_name="SecureTest"):
         super().__init__()
         self.db = db
@@ -118,6 +122,10 @@ class MainWindow(QMainWindow):
 
         central = QWidget()
         self.setCentralWidget(central)
+        
+        # Оновлювати фон при зміні теми
+        from core.ui_theme import bus
+        bus.changed.connect(self._on_theme_changed)
         root = QVBoxLayout(central)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)

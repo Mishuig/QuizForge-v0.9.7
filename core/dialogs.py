@@ -13,6 +13,8 @@ from typing import Callable
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QPixmap
+from core.theme_switch import ThemePillSwitch
+from core import ui_theme
 from PyQt6.QtWidgets import (
     QDialog,
     QFrame,
@@ -79,6 +81,15 @@ class ThemedDialog(QDialog):
         root = QVBoxLayout(self)
         root.setContentsMargins(28, 24, 28, 20)
         root.setSpacing(16)
+
+        # Перемикач теми
+        theme_row = QHBoxLayout()
+        theme_row.addStretch()
+        is_dark = ui_theme.current_theme() == "dark"
+        switch = ThemePillSwitch(width=56, height=28, is_dark=is_dark)
+        switch.toggled.connect(lambda dark: ui_theme.set_theme("dark" if dark else "light"))
+        theme_row.addWidget(switch)
+        root.addLayout(theme_row)
 
         # --- шапка
         icon_widget: QLabel | None = None
