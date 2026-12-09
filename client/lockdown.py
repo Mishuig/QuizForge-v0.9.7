@@ -267,7 +267,8 @@ class Lockdown:
             total = QRect()
             for screen in screens:
                 total = total.united(screen.geometry())
-            # Встановлюємо геометрію через Qt (DPI-aware)
+            # Спочатку fullscreen, потім точна геометрія
+            self.window.showFullScreen()
             self.window.setGeometry(total)
             logger.info("Fullscreen: %dx%d at (%d,%d)", total.width(), total.height(), total.x(), total.y())
         except Exception:
