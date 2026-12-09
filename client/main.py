@@ -108,10 +108,10 @@ class ClientWindow(QMainWindow):
         
         if card_mode:
             self.setWindowFlags(Qt.WindowType.FramelessWindowHint)
-            self.setFixedSize(560, 720)  # Більше для тексту
+            self.setFixedSize(480, 640)  # Точно під картку
             self.setStyleSheet(f"QMainWindow {{ background-color: {bg}; }}")
             screen = self.screen().geometry()
-            self.move((screen.width() - 560) // 2, (screen.height() - 720) // 2)
+            self.move((screen.width() - 480) // 2, (screen.height() - 640) // 2)
         else:
             self.setWindowFlags(Qt.WindowType.Window)
             self.setMinimumSize(720, 520)
