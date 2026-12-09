@@ -42,7 +42,7 @@ logger = logging.getLogger(__name__)
 
 
 def _adaptive_font_size(text_len: int, is_question: bool = False) -> int:
-    """Адаптивний розмір шрифту: 9-17px, намагається вмістити без прокрутки."""
+    """Адаптивний розмір шрифту: макс 14px, зменшує якщо не вміщається."""
     if is_question:
         if text_len > 2000:
             return 9
@@ -50,15 +50,11 @@ def _adaptive_font_size(text_len: int, is_question: bool = False) -> int:
             return 10
         elif text_len > 1000:
             return 11
-        elif text_len > 700:
+        elif text_len > 600:
             return 12
-        elif text_len > 500:
+        elif text_len > 400:
             return 13
-        elif text_len > 300:
-            return 14
-        elif text_len > 150:
-            return 15
-        return 16
+        return 14  # Максимум 14
     # Для варіантів
     if text_len > 500:
         return 11
@@ -145,7 +141,7 @@ class QuizScreen(QWidget):
         self.test = test
         self.questions = questions  # already ordered / shuffled
         self.on_finished = on_finished
-        self._font_size = 14  # Поточний розмір шрифту
+        self._font_size = 14  # Макс 14, користувач може змінити  # Поточний розмір шрифту
         self.partial_credit = bool(config.get("partial_credit", False))
         self.violation_threshold = int(test.get("violation_threshold") or 5)
         self.screenshot_quality = int(config.get("screenshot_quality", 70))
