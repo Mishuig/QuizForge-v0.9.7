@@ -42,27 +42,16 @@ logger = logging.getLogger(__name__)
 
 
 def _adaptive_font_size(text_len: int, is_question: bool = False) -> int:
-    """Адаптивний розмір шрифту: макс 14px, зменшує якщо не вміщається."""
-    if is_question:
-        if text_len > 2000:
-            return 9
-        elif text_len > 1500:
-            return 10
-        elif text_len > 1000:
-            return 11
-        elif text_len > 600:
-            return 12
-        elif text_len > 400:
-            return 13
-        return 14  # Максимум 14
-    # Для варіантів
-    if text_len > 500:
-        return 11
-    elif text_len > 300:
-        return 12
-    elif text_len > 150:
-        return 13
-    return 14
+    """Адаптивний розмір шрифту: 13-16px, 10px для питань >1000."""
+    if is_question and text_len > 1000:
+        return 10
+    if text_len < 100:
+        return 16
+    elif text_len < 300:
+        return 15
+    elif text_len < 600:
+        return 14
+    return 13
 
 
 def _create_option_widget(text: str, option_id: int, is_radio: bool):
@@ -141,7 +130,6 @@ class QuizScreen(QWidget):
         self.test = test
         self.questions = questions  # already ordered / shuffled
         self.on_finished = on_finished
-        self._font_size = 14  # Макс 14, користувач може змінити  # Поточний розмір шрифту
         self.partial_credit = bool(config.get("partial_credit", False))
         self.violation_threshold = int(test.get("violation_threshold") or 5)
         self.screenshot_quality = int(config.get("screenshot_quality", 70))
@@ -172,29 +160,6 @@ class QuizScreen(QWidget):
         self._start_timers()
         self._start_monitors()
         self._show_question(0)
-
-    def wheelEvent(self, event):
-        """Ctrl+Scroll змінює розмір шрифту (9-17)."""
-        if event.modifiers() == Qt.KeyboardModifier.ControlModifier:
-            delta = event.angleDelta().y()
-            if delta > 0:
-                self._font_size = min(17, self._font_size + 1)
-            else:
-                self._font_size = max(9, self._font_size - 1)
-            self._update_font_size()
-        # Завжди приймаємо подію щоб не закривало вікно
-        event.accept()
-    
-    def _update_font_size(self):
-        """Оновлює розмір шрифту питання і варіантів."""
-        if hasattr(self, "question_label"):
-            self.question_label.setStyleSheet(f"font-size: {self._font_size}px; line-height: 1.5;")
-        # Оновити варіанти
-        for i in range(self.options_layout.count()):
-            item = self.options_layout.itemAt(i)
-            if item and item.widget():
-                for child in item.widget().findChildren(QLabel):
-                    child.setStyleSheet(f"font-size: {self._font_size}px;")
 
     def _build_ui(self) -> None:
         root = QVBoxLayout(self)
@@ -279,7 +244,7 @@ class QuizScreen(QWidget):
         # Scroll area для довгих питань
         self.question_scroll = QScrollArea()
         self.question_scroll.setWidgetResizable(True)
-        self.question_scroll.setMaximumHeight(350)  # Більше місця для тексту
+        self.question_scroll.setMaximumHeight(200)
         self.question_scroll.setStyleSheet("QScrollArea { border: none; }")
         self.question_scroll.setWidget(self.question_label)
         col.addWidget(self.question_scroll)
@@ -301,12 +266,6 @@ class QuizScreen(QWidget):
         footer = QWidget()
         footer.setObjectName("quizFooter")
         nav = QHBoxLayout(footer)
-        
-        # Підказка про зміну шрифту
-        font_hint = QLabel("Ctrl+Scroll — розмір тексту")
-        font_hint.setObjectName("subtitleLabel")
-        font_hint.setStyleSheet("font-size: 11px; color: #9AA8BD;")
-        nav.addWidget(font_hint)
         nav.setContentsMargins(32, 14, 32, 14)
         nav.setSpacing(12)
 
