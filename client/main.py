@@ -85,16 +85,23 @@ class ClientWindow(QMainWindow):
             self.stack.removeWidget(w)
             w.deleteLater()
 
-    def _set_frameless(self, frameless: bool) -> None:
-        """Перемикає безрамковий режим."""
-        if frameless:
+    def _set_card_mode(self, card_mode: bool) -> None:
+        """Картка = вікно під розмір. Тест = fullscreen."""
+        if card_mode:
             self.setWindowFlags(Qt.WindowType.FramelessWindowHint)
+            self.setFixedSize(520, 640)
+            self.setStyleSheet("QMainWindow { background-color: palette(window); }")
+            screen = self.screen().geometry()
+            self.move((screen.width() - 520) // 2, (screen.height() - 640) // 2)
         else:
             self.setWindowFlags(Qt.WindowType.Window)
+            self.setMinimumSize(720, 520)
+            self.setMaximumSize(16777215, 16777215)
+            self.showFullScreen()
         self.show()
 
     def _show_email_screen(self) -> None:
-        self._set_frameless(True)
+        self._set_card_mode(True)
         self._clear_stack()
         screen = EmailScreen(
             self.otp,
@@ -138,7 +145,7 @@ class ClientWindow(QMainWindow):
         self.stack.setCurrentWidget(screen)
 
     def _start_test(self, student: dict, test: dict) -> None:
-        self._set_frameless(False)
+        self._set_card_mode(False)
         attempt_id = self.db.insert(
             "attempts",
             {
