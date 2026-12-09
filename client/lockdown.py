@@ -254,11 +254,30 @@ class Lockdown:
         except Exception:
             logger.exception("SetTopmost")
 
+    def _force_fullscreen(self) -> None:
+        """Примусово розтягує вікно на весь екран (враховує DPI)."""
+        if not IS_WINDOWS:
+            return
+        try:
+            hwnd = int(self.window.winId())
+            # Отримуємо розмір екрану
+            SM_CXSCREEN = 0
+            SM_CYSCREEN = 1
+            width = user32.GetSystemMetrics(SM_CXSCREEN)
+            height = user32.GetSystemMetrics(SM_CYSCREEN)
+            # Встановлюємо позицію і розмір
+            HWND_TOPMOST = -1
+            SWP_SHOWWINDOW = 0x0040
+            user32.SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, width, height, SWP_SHOWWINDOW)
+        except Exception:
+            logger.exception("Force fullscreen")
+
     def enforce(self) -> None:
         """Повертає вікно на весь екран, якщо його згорнули/зменшили/сховали."""
         if not self._active:
             return
         self._set_topmost(True)  # Перевиставити topmost
+        self._force_fullscreen()  # Розтягнути на весь екран
         w = self.window
         try:
             if w.isMinimized() or not w.isFullScreen() or not w.isVisible():
