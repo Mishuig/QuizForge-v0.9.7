@@ -67,6 +67,10 @@ class ClientWindow(QMainWindow):
 
         self._dev_shortcut = QShortcut(QKeySequence("Ctrl+Shift+D"), self)
         self._dev_shortcut.activated.connect(self._toggle_dev)
+        
+        # Оновлювати фон при зміні теми
+        from core.ui_theme import bus
+        bus.changed.connect(self._on_theme_changed)
 
         self.stack = QStackedWidget()
         self.setCentralWidget(self.stack)
@@ -85,18 +89,30 @@ class ClientWindow(QMainWindow):
             self.stack.removeWidget(w)
             w.deleteLater()
 
+    def _on_theme_changed(self, theme: str) -> None:
+        """Оновлює фон вікна при зміні теми."""
+        if self.isFullScreen():
+            return
+        bg = "#0B0F17" if theme == "dark" else "#F4F6FA"
+        self.setStyleSheet(f"QMainWindow {{ background-color: {bg}; }}")
+
     def _set_card_mode(self, card_mode: bool) -> None:
         """Картка = вікно під розмір. Тест = fullscreen."""
+        from core import ui_theme
+        is_dark = ui_theme.current_theme() == "dark"
+        bg = "#0B0F17" if is_dark else "#F4F6FA"
+        
         if card_mode:
             self.setWindowFlags(Qt.WindowType.FramelessWindowHint)
-            self.setFixedSize(520, 640)
-            self.setStyleSheet("QMainWindow { background-color: palette(window); }")
+            self.setFixedSize(560, 720)  # Більше для тексту
+            self.setStyleSheet(f"QMainWindow {{ background-color: {bg}; }}")
             screen = self.screen().geometry()
-            self.move((screen.width() - 520) // 2, (screen.height() - 640) // 2)
+            self.move((screen.width() - 560) // 2, (screen.height() - 720) // 2)
         else:
             self.setWindowFlags(Qt.WindowType.Window)
             self.setMinimumSize(720, 520)
             self.setMaximumSize(16777215, 16777215)
+            self.setStyleSheet("")
             self.showFullScreen()
         self.show()
 
