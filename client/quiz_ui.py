@@ -42,16 +42,31 @@ logger = logging.getLogger(__name__)
 
 
 def _adaptive_font_size(text_len: int, is_question: bool = False) -> int:
-    """Адаптивний розмір шрифту: 13-16px, 10px для питань >1000."""
-    if is_question and text_len > 1000:
-        return 10
-    if text_len < 100:
+    """Адаптивний розмір шрифту: 9-17px, намагається вмістити без прокрутки."""
+    if is_question:
+        if text_len > 2000:
+            return 9
+        elif text_len > 1500:
+            return 10
+        elif text_len > 1000:
+            return 11
+        elif text_len > 700:
+            return 12
+        elif text_len > 500:
+            return 13
+        elif text_len > 300:
+            return 14
+        elif text_len > 150:
+            return 15
         return 16
-    elif text_len < 300:
-        return 15
-    elif text_len < 600:
-        return 14
-    return 13
+    # Для варіантів
+    if text_len > 500:
+        return 11
+    elif text_len > 300:
+        return 12
+    elif text_len > 150:
+        return 13
+    return 14
 
 
 def _create_option_widget(text: str, option_id: int, is_radio: bool):
@@ -269,7 +284,7 @@ class QuizScreen(QWidget):
         # Scroll area для довгих питань
         self.question_scroll = QScrollArea()
         self.question_scroll.setWidgetResizable(True)
-        self.question_scroll.setMaximumHeight(200)
+        self.question_scroll.setMaximumHeight(350)  # Більше місця для тексту
         self.question_scroll.setStyleSheet("QScrollArea { border: none; }")
         self.question_scroll.setWidget(self.question_label)
         col.addWidget(self.question_scroll)
