@@ -104,7 +104,7 @@ jobs:
           if [ -f "admin.spec" ]; then
             pyinstaller --noconfirm --clean admin.spec
           else
-            pyinstaller --noconfirm --clean --onefile --windowed \
+            pyinstaller --noconfirm --clean --onefile --windowed --noupx \
               --name "QuizForge-Admin" \
               --icon "assets/logo-admin.ico" \
               --paths . \
@@ -124,7 +124,7 @@ jobs:
       - name: Build Client
         shell: bash
         run: |
-          pyinstaller --noconfirm --clean --onefile --windowed \
+          pyinstaller --noconfirm --clean --onefile --windowed --noupx \
             --name "QuizForge-Client" \
             --icon "assets/logo-client.ico" \
             --paths . \
