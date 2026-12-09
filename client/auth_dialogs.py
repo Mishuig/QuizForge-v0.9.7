@@ -95,7 +95,7 @@ class EmailDialog(BaseAuthDialog):
         self.btn.setEnabled(False)
         self.status.setText("Надсилаємо код…")
         try:
-            student, code = self.otp.create_code(email)
+            student, code = self.otp.request_code(email)
         except OtpSendLimit as exc:
             self.status.setText(str(exc))
             self.btn.setEnabled(True)
@@ -174,7 +174,7 @@ class CodeDialog(BaseAuthDialog):
     
     def _resend(self) -> None:
         try:
-            self.otp.create_code(self.email)
+            self.otp.request_code(self.email)
             self.status.setText("Код надіслано повторно.")
         except Exception as exc:
             self.status.setText(str(exc))
