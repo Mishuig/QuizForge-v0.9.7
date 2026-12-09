@@ -173,18 +173,23 @@ class QuizScreen(QWidget):
         self._apply_font_size()
 
     def _apply_font_size(self):
-        """Застосувати розмір шрифту (безпечно)."""
+        """Застосувати розмір шрифту до всього тексту (безпечно)."""
         try:
+            size = self._font_size
+            # Питання
             if hasattr(self, "question_label") and self.question_label:
-                self.question_label.setStyleSheet(f"font-size: {self._font_size}px; line-height: 1.5;")
-            # Оновити варіанти
-            if hasattr(self, "options_layout") and self.options_layout:
-                for i in range(self.options_layout.count()):
-                    item = self.options_layout.itemAt(i)
+                self.question_label.setStyleSheet(f"font-size: {size}px; line-height: 1.5;")
+            # Мета (тип питання)
+            if hasattr(self, "meta_label") and self.meta_label:
+                self.meta_label.setStyleSheet(f"font-size: {max(12, size - 2)}px;")
+            # Варіанти відповідей
+            if hasattr(self, "answers_layout") and self.answers_layout:
+                for i in range(self.answers_layout.count()):
+                    item = self.answers_layout.itemAt(i)
                     if item and item.widget():
                         for child in item.widget().findChildren(QLabel):
-                            if child:
-                                child.setStyleSheet(f"font-size: {max(10, self._font_size - 2)}px;")
+                            if child and child.objectName() != "recDot":
+                                child.setStyleSheet(f"font-size: {max(10, size - 1)}px;")
         except Exception:
             pass  # Не падати при помилці
 
