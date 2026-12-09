@@ -173,25 +173,26 @@ class QuizScreen(QWidget):
         self._apply_font_size()
 
     def _apply_font_size(self):
-        """Застосувати розмір шрифту до всього тексту (безпечно)."""
+        """Застосувати розмір шрифту до питання і відповідей (безпечно)."""
         try:
-            size = self._font_size
+            size = max(12, min(22, self._font_size))  # Обмежити діапазон
+            style = f"font-size: {size}px; line-height: 1.4;"
             # Питання
             if hasattr(self, "question_label") and self.question_label:
-                self.question_label.setStyleSheet(f"font-size: {size}px; line-height: 1.5;")
-            # Мета (тип питання)
-            if hasattr(self, "meta_label") and self.meta_label:
-                self.meta_label.setStyleSheet(f"font-size: {max(12, size - 2)}px;")
-            # Варіанти відповідей
+                self.question_label.setStyleSheet(style)
+            # Варіанти відповідей — той самий розмір
             if hasattr(self, "answers_layout") and self.answers_layout:
                 for i in range(self.answers_layout.count()):
-                    item = self.answers_layout.itemAt(i)
-                    if item and item.widget():
-                        for child in item.widget().findChildren(QLabel):
-                            if child and child.objectName() != "recDot":
-                                child.setStyleSheet(f"font-size: {max(10, size - 1)}px;")
+                    try:
+                        item = self.answers_layout.itemAt(i)
+                        if item and item.widget():
+                            for child in item.widget().findChildren(QLabel):
+                                if child and child.objectName() not in ("recDot", "debugBar"):
+                                    child.setStyleSheet(style)
+                    except Exception:
+                        continue  # Пропустити проблемний елемент
         except Exception:
-            pass  # Не падати при помилці
+            pass  # Не падати
 
     def _build_ui(self) -> None:
         root = QVBoxLayout(self)
