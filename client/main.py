@@ -27,7 +27,7 @@ from core.dialogs import Msg
 from core.ui_theme import ASSETS, apply_theme
 from core.db import get_db
 from core.otp import OtpService
-from client.auth_ui import CodeScreen, ConsentScreen, EmailScreen
+from client.auth_dialogs import CodeDialog, ConsentDialog, EmailDialog, FinishedDialog
 from client.quiz_ui import FinishedScreen, QuizScreen
 from client.lockdown import Lockdown
 
@@ -121,30 +121,24 @@ class ClientWindow(QMainWindow):
         self.show()
 
     def _show_email_screen(self) -> None:
-        self._set_card_mode(True)
-        self._clear_stack()
-        screen = EmailScreen(
-            self.otp,
-            self.config,
-            on_code_sent=self._on_code_sent,
-        )
-        self.stack.addWidget(screen)
-        self.stack.setCurrentWidget(screen)
+        self.hide()
+        dlg = EmailDialog(self.otp, self.config)
+        if dlg.exec() == dlg.DialogCode.Accepted:
+            self._on_code_sent(dlg.email, dlg.student)
+        else:
+            self.close()
 
     def _on_code_sent(self, email: str, student: dict) -> None:
         self._email = email
         self._student = student
-        self._clear_stack()
-        screen = CodeScreen(
-            self.otp,
-            self.config,
-            email=email,
-            student=student,
-            on_success=self._on_login_success,
-            on_back=self._show_email_screen,
-        )
-        self.stack.addWidget(screen)
-        self.stack.setCurrentWidget(screen)
+        dlg = CodeDialog(self.otp, self.config, email, student)
+        result = dlg.exec()
+        if result == dlg.DialogCode.Accepted:
+            self._on_login_success(dlg.student)
+        elif result == 2:
+            self.close()
+        else:
+            self._show_email_screen()
 
     def _on_login_success(self, student: dict) -> None:
         self._student = student
@@ -154,19 +148,14 @@ class ClientWindow(QMainWindow):
             self._show_email_screen()
             return
         test = dict(test)
-        self._set_card_mode(True)  # Згода теж картка
-        self._clear_stack()
-        screen = ConsentScreen(
-            student=student,
-            test_title=test["title"],
-            on_agree=lambda: self._start_test(student, test),
-            on_cancel=self._show_email_screen,
-        )
-        self.stack.addWidget(screen)
-        self.stack.setCurrentWidget(screen)
+        dlg = ConsentDialog(student, test["title"])
+        if dlg.exec() == dlg.DialogCode.Accepted:
+            self._start_test(student, test)
+        else:
+            self._show_email_screen()
 
     def _start_test(self, student: dict, test: dict) -> None:
-        self._set_card_mode(False)
+        self.showFullScreen()
         attempt_id = self.db.insert(
             "attempts",
             {
@@ -266,7 +255,12 @@ class ClientWindow(QMainWindow):
                 f"attempt_id={self._attempt_id}",
             )
 
-        self._set_card_mode(True)  # Завершення теж картка
+        self.hide()
+        dlg = FinishedDialog(self.config, score_info=score_info)
+        dlg.exec()
+        self.close()
+        return
+        # Old code below (unused)
         self._clear_stack()
         screen = FinishedScreen(self.config, score_info=score_info)
         self.stack.addWidget(screen)
