@@ -90,15 +90,8 @@ class ClientWindow(QMainWindow):
             w.deleteLater()
 
     def _on_theme_changed(self, theme: str) -> None:
-        """Оновлює фон вікна при зміні теми."""
-        if self.isFullScreen():
-            return
-        bg = "#0B0F17" if theme == "dark" else "#F4F6FA"
-        surface = "#131A26" if theme == "dark" else "#FFFFFF"
-        self.setStyleSheet(f"""
-            QMainWindow {{ background-color: {bg}; }}
-            QWidget#card {{ background-color: {surface}; }}
-        """)
+        """Тема оновлюється через QSS, не чіпаємо inline стилі."""
+        pass  # QSS обробляє тему глобально
 
     def _set_card_mode(self, card_mode: bool) -> None:
         """Картка = вікно під розмір. Тест = fullscreen."""

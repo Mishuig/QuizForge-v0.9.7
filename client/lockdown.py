@@ -255,25 +255,21 @@ class Lockdown:
             logger.exception("SetTopmost")
 
     def _force_fullscreen(self) -> None:
-        """Примусово розтягує вікно на весь екран (враховує DPI і кілька моніторів)."""
-        if not IS_WINDOWS:
-            return
+        """Примусово розтягує вікно на весь екран (DPI-aware через Qt)."""
         try:
-            hwnd = int(self.window.winId())
-            # Віртуальний екран (всі монітори)
-            SM_XVIRTUALSCREEN = 76
-            SM_YVIRTUALSCREEN = 77
-            SM_CXVIRTUALSCREEN = 78
-            SM_CYVIRTUALSCREEN = 79
-            x = user32.GetSystemMetrics(SM_XVIRTUALSCREEN)
-            y = user32.GetSystemMetrics(SM_YVIRTUALSCREEN)
-            width = user32.GetSystemMetrics(SM_CXVIRTUALSCREEN)
-            height = user32.GetSystemMetrics(SM_CYVIRTUALSCREEN)
-            # Встановлюємо позицію і розмір на всі монітори
-            HWND_TOPMOST = -1
-            SWP_SHOWWINDOW = 0x0040
-            user32.SetWindowPos(hwnd, HWND_TOPMOST, x, y, width, height, SWP_SHOWWINDOW)
-            logger.info("Fullscreen: %dx%d at (%d,%d)", width, height, x, y)
+            from PyQt6.QtWidgets import QApplication
+            # Використовуємо Qt для DPI-aware геометрії
+            screens = QApplication.screens()
+            if not screens:
+                return
+            # Знаходимо загальну геометрію всіх екранів
+            from PyQt6.QtCore import QRect
+            total = QRect()
+            for screen in screens:
+                total = total.united(screen.geometry())
+            # Встановлюємо геометрію через Qt (DPI-aware)
+            self.window.setGeometry(total)
+            logger.info("Fullscreen: %dx%d at (%d,%d)", total.width(), total.height(), total.x(), total.y())
         except Exception:
             logger.exception("Force fullscreen")
 
