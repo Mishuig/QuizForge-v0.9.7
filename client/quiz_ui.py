@@ -83,7 +83,7 @@ def _create_option_widget(text: str, option_id: int, is_radio: bool):
         label = QLabel(text)
         label.setWordWrap(True)
         label.setStyleSheet(f"font-size: {font_size}px; padding: 8px; line-height: 1.4;")
-        label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        label.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
         scroll.setWidget(label)
         layout.addWidget(scroll, 1)
     else:
@@ -91,7 +91,7 @@ def _create_option_widget(text: str, option_id: int, is_radio: bool):
         label = QLabel(text)
         label.setWordWrap(True)
         label.setStyleSheet(f"font-size: {font_size}px; padding: 4px; line-height: 1.4;")
-        label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        label.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
         layout.addWidget(label, 1)
     
     container.setObjectName("optionCard")
@@ -130,6 +130,7 @@ class QuizScreen(QWidget):
         self.test = test
         self.questions = questions  # already ordered / shuffled
         self.on_finished = on_finished
+        self._font_size = 14  # Поточний розмір шрифту
         self.partial_credit = bool(config.get("partial_credit", False))
         self.violation_threshold = int(test.get("violation_threshold") or 5)
         self.screenshot_quality = int(config.get("screenshot_quality", 70))
@@ -160,6 +161,30 @@ class QuizScreen(QWidget):
         self._start_timers()
         self._start_monitors()
         self._show_question(0)
+
+    def wheelEvent(self, event):
+        """Ctrl+Scroll змінює розмір шрифту (9-17)."""
+        if event.modifiers() == Qt.KeyboardModifier.ControlModifier:
+            delta = event.angleDelta().y()
+            if delta > 0:
+                self._font_size = min(17, self._font_size + 1)
+            else:
+                self._font_size = max(9, self._font_size - 1)
+            self._update_font_size()
+            event.accept()
+        else:
+            super().wheelEvent(event)
+    
+    def _update_font_size(self):
+        """Оновлює розмір шрифту питання і варіантів."""
+        if hasattr(self, "question_label"):
+            self.question_label.setStyleSheet(f"font-size: {self._font_size}px; line-height: 1.5;")
+        # Оновити варіанти
+        for i in range(self.options_layout.count()):
+            item = self.options_layout.itemAt(i)
+            if item and item.widget():
+                for child in item.widget().findChildren(QLabel):
+                    child.setStyleSheet(f"font-size: {self._font_size}px;")
 
     def _build_ui(self) -> None:
         root = QVBoxLayout(self)
@@ -239,7 +264,7 @@ class QuizScreen(QWidget):
         self.question_label = QLabel()
         self.question_label.setWordWrap(True)
         self.question_label.setObjectName("questionLabel")
-        self.question_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.question_label.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
         
         # Scroll area для довгих питань
         self.question_scroll = QScrollArea()
@@ -266,6 +291,12 @@ class QuizScreen(QWidget):
         footer = QWidget()
         footer.setObjectName("quizFooter")
         nav = QHBoxLayout(footer)
+        
+        # Підказка про зміну шрифту
+        font_hint = QLabel("Ctrl+Scroll — розмір тексту")
+        font_hint.setObjectName("subtitleLabel")
+        font_hint.setStyleSheet("font-size: 11px; color: #9AA8BD;")
+        nav.addWidget(font_hint)
         nav.setContentsMargins(32, 14, 32, 14)
         nav.setSpacing(12)
 
