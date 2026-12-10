@@ -305,7 +305,9 @@ class Lockdown:
         for screen in screens:
             cover = QWidget()
             cover.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
-            cover.setStyleSheet("background-color: #000000;")
+            from core import ui_theme
+            bg = "#0B0F17" if ui_theme.current_theme() == "dark" else "#F4F6FA"
+            cover.setStyleSheet(f"background-color: {bg};")
             cover.setGeometry(screen.geometry())
             cover.showFullScreen()
             self._cover_windows.append(cover)
