@@ -149,8 +149,13 @@ QPushButton {
     min-height: 20px;
     min-width: 40px;
 }
-QPushButton:hover { background-color: @BTN_HOVER@; }
+QPushButton:hover { 
+    background-color: @BTN_HOVER@; 
+    border-color: @ACCENT@;
+}
+QPushButton:pressed { background-color: @SELECT@; }
 QPushButton#primaryButton { background-color: @ACCENT@; border-color: @ACCENT@; color: #FFFFFF; }
+QPushButton#primaryButton:hover { background-color: @ACCENT@; border-color: #FFFFFF; }
 QPushButton#dangerButton { color: @ERR_FG@; }
 QPushButton#dangerButton:hover { background-color: @ERR_HOVER@; border-color: @ERR_ACCENT@; }
 
