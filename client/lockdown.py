@@ -202,6 +202,11 @@ class Lockdown:
             logger.exception("RestoreWinKey")
 
         try:
+            self._uncover_screens()
+        except Exception:
+            logger.exception("UncoverScreens")
+
+        try:
             self._show_taskbar()
         except Exception:
             logger.exception("ShowTaskbar")
@@ -265,24 +270,56 @@ class Lockdown:
             logger.exception("SetTopmost")
 
     def _force_fullscreen(self) -> None:
-        """Примусово розтягує вікно на весь екран (DPI-aware через Qt)."""
+        """Тест на головному екрані, інші закриті фоном."""
         try:
-            from PyQt6.QtWidgets import QApplication
-            # Використовуємо Qt для DPI-aware геометрії
+            from PyQt6.QtWidgets import QApplication, QWidget
+            from PyQt6.QtCore import Qt
             screens = QApplication.screens()
             if not screens:
                 return
-            # Знаходимо загальну геометрію всіх екранів
-            from PyQt6.QtCore import QRect
-            total = QRect()
-            for screen in screens:
-                total = total.united(screen.geometry())
-            # Спочатку fullscreen, потім точна геометрія
+            # Головний екран — перший
+            primary = screens[0]
+            geo = primary.geometry()
             self.window.showFullScreen()
-            self.window.setGeometry(total)
-            logger.info("Fullscreen: %dx%d at (%d,%d)", total.width(), total.height(), total.x(), total.y())
+            self.window.setGeometry(geo)
+            logger.info("Primary screen: %dx%d", geo.width(), geo.height())
+            # Закрити інші екрани чорним фоном
+            self._cover_other_screens(screens[1:])
         except Exception:
             logger.exception("Force fullscreen")
+
+    def _cover_other_screens(self, screens) -> None:
+        """Закриває інші екрани чорним фоном."""
+        from PyQt6.QtWidgets import QWidget
+        from PyQt6.QtCore import Qt
+        if not hasattr(self, "_cover_windows"):
+            self._cover_windows = []
+        # Закрити старі
+        for w in self._cover_windows:
+            try:
+                w.close()
+            except Exception:
+                pass
+        self._cover_windows = []
+        # Створити нові
+        for screen in screens:
+            cover = QWidget()
+            cover.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
+            cover.setStyleSheet("background-color: #000000;")
+            cover.setGeometry(screen.geometry())
+            cover.showFullScreen()
+            self._cover_windows.append(cover)
+            logger.info("Covered screen: %dx%d", screen.geometry().width(), screen.geometry().height())
+
+    def _uncover_screens(self) -> None:
+        """Прибирає покриття з інших екранів."""
+        if hasattr(self, "_cover_windows"):
+            for w in self._cover_windows:
+                try:
+                    w.close()
+                except Exception:
+                    pass
+            self._cover_windows = []
 
     def enforce(self) -> None:
         """Повертає вікно на весь екран, якщо його згорнули/зменшили/сховали."""
