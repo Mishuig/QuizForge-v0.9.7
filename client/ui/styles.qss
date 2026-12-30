@@ -208,6 +208,8 @@ QHeaderView::section {
     font-size: 12px;
     font-weight: 600;
 }
+QTableWidget#denseTable::item { padding: 8px 6px; }
+QTableWidget#denseTable QHeaderView::section { padding: 10px 6px; }
 
 /* ---------- Списки ---------- */
 QListWidget {

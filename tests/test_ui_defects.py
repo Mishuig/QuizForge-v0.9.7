@@ -615,3 +615,20 @@ def test_wide_logo_keeps_proportions_and_shrinks_in_narrow_window(db, themed):
     app.processEvents()
     assert (bar.height(), win._logo.geometry()) == before
     win.close()
+
+
+def test_results_show_full_names_at_default_width(school, themed):
+    from admin.main import MainWindow
+
+    school.insert("attempts", {"student_id": 1, "test_id": 1, "status": "aborted", "percent": 0, "start_time": NOW})
+    win = MainWindow(school, {})
+    win.show()
+    win._switch(2)
+    app.processEvents()
+    table = win.results_tab.table
+    assert table.rowCount()
+    for row in range(table.rowCount()):
+        text = table.item(row, 0).text()
+        assert table.columnWidth(0) >= table.fontMetrics().horizontalAdvance(text) + 12
+    assert table.columnWidth(2) >= 76
+    win.close()
