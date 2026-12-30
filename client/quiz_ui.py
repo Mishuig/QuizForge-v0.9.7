@@ -7,19 +7,21 @@ from __future__ import annotations
 import json
 import logging
 import random
+import sqlite3
 from datetime import datetime, timezone
 from typing import Any, Callable
 
 from PyQt6.QtCore import Qt, QTimer
-from PyQt6.QtGui import QPixmap
+from PyQt6.QtGui import QKeySequence, QShortcut
 from PyQt6.QtWidgets import (
+    QApplication,
     QButtonGroup,
     QCheckBox,
+    QDialog,
     QFrame,
     QGridLayout,
     QHBoxLayout,
     QLabel,
-    QProgressBar,
     QLineEdit,
     QPushButton,
     QRadioButton,
@@ -29,11 +31,10 @@ from PyQt6.QtWidgets import (
 )
 
 from core.db import Database
-from core.dialogs import Msg
-from core.ui_kit import ThemedLogo, align_center, brand_row, centered_card
-from core import ui_theme
-from core.theme_switch import ThemePillSwitch
-from core.ui_theme import logo_pixmap, repolish
+from core.dialogs import Msg, ThemedDialog
+from core.option_card import OptionCard
+from core.ui_kit import AdaptiveLabel
+from core.ui_theme import repolish
 from core.scoring import score_attempt
 from client.monitor import PeriodicScreenshot, ProcessMonitor
 from client.screenshots import capture_screenshot
@@ -41,62 +42,139 @@ from client.screenshots import capture_screenshot
 logger = logging.getLogger(__name__)
 
 
-def _adaptive_font_size(text_len: int, is_question: bool = False) -> int:
-    """Адаптивний розмір шрифту: 13-16px, 10px для питань >1000."""
-    if is_question and text_len > 1000:
-        return 10
-    if text_len < 100:
-        return 16
-    elif text_len < 300:
-        return 15
-    elif text_len < 600:
-        return 14
-    return 13
+QUESTION_FONT, OPTION_FONT = 24, 18
+FONT_STEP_MIN, FONT_STEP_MAX = -4, 8
+TIME_WARNINGS = {300: "Залишилося 5 хвилин.", 60: "Залишилася 1 хвилина."}
+NOTICE_MS = 10_000
+
+# Ці порушення показує вікно, решту — смуга вгорі, щоб не закривати питання, поки йде час
+SERIOUS_VIOLATIONS = {"blacklist_process", "display_added", "emergency_close"}
 
 
-def _create_option_widget(text: str, option_id: int, is_radio: bool):
-    """Створює віджет варіанту з підтримкою довгого тексту та адаптивним шрифтом."""
-    container = QWidget()
-    layout = QHBoxLayout(container)
-    layout.setContentsMargins(8, 6, 8, 6)
-    layout.setSpacing(10)
-    
-    # Кнопка вибору
-    if is_radio:
-        btn = QRadioButton()
-    else:
-        btn = QCheckBox()
-    btn.setProperty("option_id", option_id)
-    btn.setCursor(Qt.CursorShape.PointingHandCursor)
-    layout.addWidget(btn, 0, Qt.AlignmentFlag.AlignTop)
-    
-    # Текст варіанту з адаптивним шрифтом
-    font_size = _adaptive_font_size(len(text))
-    
-    if len(text) > 1000:
-        # Довгий текст — прокрутка
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setMaximumHeight(180)
-        scroll.setStyleSheet("QScrollArea { border: 1px solid palette(mid); border-radius: 6px; }")
-        
-        label = QLabel(text)
-        label.setWordWrap(True)
-        label.setStyleSheet(f"font-size: {font_size}px; padding: 8px; line-height: 1.4;")
-        label.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
-        scroll.setWidget(label)
-        layout.addWidget(scroll, 1)
-    else:
-        # Звичайний текст з переносом на кілька рядків
-        label = QLabel(text)
-        label.setWordWrap(True)
-        label.setStyleSheet(f"font-size: {font_size}px; padding: 4px; line-height: 1.4;")
-        label.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
-        layout.addWidget(label, 1)
-    
-    container.setObjectName("optionCard")
-    container.setProperty("option_id", option_id)
-    return container, btn
+def _question_font(text_len: int) -> int:
+    """Довші питання трохи дрібніші, але завжди читабельні. Решту робить прокрутка."""
+    return QUESTION_FONT if text_len < 300 else 20 if text_len < 1000 else 17
+
+
+def _option_font(text_len: int) -> int:
+    return OPTION_FONT if text_len < 300 else 16
+
+
+class QuestionMap(QFrame):
+    """Карта питань: де є відповідь, де немає і що позначено."""
+
+    COLUMNS = 5
+
+    def __init__(self, count: int, on_select: Callable[[int], None], clickable: bool = True) -> None:
+        super().__init__()
+        self.setObjectName("card")
+        self.setFixedWidth(284)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(18, 18, 18, 18)
+        lay.setSpacing(12)
+        self.title = QLabel()
+        self.title.setObjectName("sectionLabel")
+        lay.addWidget(self.title)
+
+        holder = QWidget()
+        grid = QGridLayout(holder)
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setSpacing(6)
+        grid.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+        self.cells: list[QPushButton] = []
+        for i in range(count):
+            cell = QPushButton(str(i + 1))
+            cell.setObjectName("mapCell")
+            cell.setFixedSize(42, 38)
+            cell.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            if clickable:
+                cell.setCursor(Qt.CursorShape.PointingHandCursor)
+                cell.clicked.connect(lambda _=False, n=i: on_select(n))
+            grid.addWidget(cell, i // self.COLUMNS, i % self.COLUMNS)
+            self.cells.append(cell)
+        self._area = QScrollArea()
+        self._area.setWidgetResizable(True)
+        self._area.setFrameShape(QFrame.Shape.NoFrame)
+        self._area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._area.setWidget(holder)
+        rows = (count + self.COLUMNS - 1) // self.COLUMNS
+        self._area.setFixedHeight(min(rows, 7) * 44)
+        lay.addWidget(self._area)
+
+        legend = [("answered", "є відповідь"), ("", "без відповіді")]
+        if clickable:
+            legend.append(("flagged", "повернутися"))
+        for state, text in legend:
+            row = QHBoxLayout()
+            row.setSpacing(8)
+            mark = QFrame()
+            mark.setObjectName("mapLegend")
+            mark.setProperty("state", state)
+            mark.setFixedSize(16, 16)
+            caption = QLabel(text)
+            caption.setObjectName("subtitleLabel")
+            row.addWidget(mark)
+            row.addWidget(caption, 1)
+            lay.addLayout(row)
+
+    def refresh(self, answered: list[bool], flagged: set[int], current: int) -> None:
+        self.title.setText(f"Відповіді: {sum(answered)} з {len(answered)}")
+        for i, cell in enumerate(self.cells):
+            state = (answered[i], i in flagged, i == current)
+            if cell.property("cellState") == str(state):
+                continue
+            cell.setProperty("cellState", str(state))
+            for name, value in zip(("answered", "flagged", "current"), state):
+                cell.setProperty(name, value)
+            notes = ["є відповідь" if answered[i] else "без відповіді"] + (["повернутися"] if i in flagged else [])
+            cell.setAccessibleName(f"Питання {i + 1}, {', '.join(notes)}")
+            repolish(cell)
+        self._area.ensureWidgetVisible(self.cells[current])
+
+
+class FinishConfirm(ThemedDialog):
+    """Підтвердження завершення з переходом до пропущених питань."""
+
+    def __init__(self, parent, unanswered: list[int], flagged: list[int], can_jump: bool) -> None:
+        super().__init__(parent, "Завершити тест?", "Після завершення змінити відповіді буде неможливо.",
+                         kind="question", min_width=460, max_width=600)
+        self.target: int | None = None
+        for caption, items in (("Без відповіді", unanswered), ("Позначено, щоб повернутися", flagged)):
+            if not items:
+                continue
+            self.add_text(f"{caption}: {len(items)}", selectable=False)
+            if can_jump:
+                # Сітка, а не рядок із переносом: той займає висоту, як у найвужчому вікні
+                grid = QGridLayout()
+                grid.setSpacing(6)
+                grid.setColumnStretch(8, 1)
+                for n, i in enumerate(items[:24]):
+                    btn = QPushButton(str(i + 1))
+                    btn.setObjectName("mapCell")
+                    btn.setFixedSize(42, 38)
+                    btn.setAutoDefault(False)
+                    btn.clicked.connect(lambda _=False, index=i: self._jump(index))
+                    grid.addWidget(btn, n // 8, n % 8)
+                self.body.addLayout(grid)
+        self.body.addStretch(1)
+        self.add_button("Повернутися", primary=bool(unanswered), default=True)
+        self.add_button("Завершити тест", accept=True, primary=not unanswered, danger=bool(unanswered))
+
+    def _jump(self, index: int) -> None:
+        self.target = index
+        self.reject()
+
+
+def _points_text(points: float) -> str:
+    """1 бал, 2 бали, 5 балів, 1,5 бала."""
+    if points != int(points):
+        return f"{points:g} бала".replace(".", ",")
+    n = int(points)
+    if n % 10 == 1 and n % 100 != 11:
+        return f"{n} бал"
+    if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14):
+        return f"{n} бали"
+    return f"{n} балів"
 
 
 def _utc_now_iso() -> str:
@@ -130,7 +208,10 @@ class QuizScreen(QWidget):
         self.test = test
         self.questions = questions  # already ordered / shuffled
         self.on_finished = on_finished
-        self._font_size = 16  # Дефолт 16, діапазон 12-22
+        self._font_delta = 0  # A+/A-, діє на всі питання
+        self._no_return = bool(test.get("no_return"))
+        self._flagged: set[int] = set()  # індекси питань «повернутися»
+        self.timed_out = False
         self.partial_credit = bool(config.get("partial_credit", False))
         self.violation_threshold = int(test.get("violation_threshold") or 5)
         self.screenshot_quality = int(config.get("screenshot_quality", 70))
@@ -141,6 +222,7 @@ class QuizScreen(QWidget):
         self._index = 0
         self._answers: dict[int, str] = {}  # question_id → selected JSON/text
         self._question_seconds: dict[int, int] = {}  # question_id → seconds
+        self._option_order: dict[int, list[int]] = {}  # question_id → порядок варіантів на всю спробу
         self._current_q_start: datetime | None = None
         self._finished = False
 
@@ -163,95 +245,79 @@ class QuizScreen(QWidget):
         self._show_question(0)
 
     def _font_increase(self):
-        """Збільшити шрифт (макс 22)."""
-        self._font_size = min(22, self._font_size + 1)
+        self._font_delta = min(FONT_STEP_MAX, self._font_delta + 1)
         self._apply_font_size()
 
     def _font_decrease(self):
-        """Зменшити шрифт (мін 12)."""
-        self._font_size = max(12, self._font_size - 1)
+        self._font_delta = max(FONT_STEP_MIN, self._font_delta - 1)
         self._apply_font_size()
 
     def _apply_font_size(self):
-        """Застосувати розмір шрифту до питання і відповідей."""
-        # Безпечне отримання розміру
-        try:
-            size = max(12, min(22, int(self._font_size)))
-        except (ValueError, TypeError):
-            size = 16  # Дефолт при помилці
-        style = f"font-size: {size}px; line-height: 1.4;"
-        # Питання
-        if hasattr(self, "question_label") and self.question_label:
-            self.question_label.setStyleSheet(style)
-        # Варіанти відповідей
-        if hasattr(self, "answers_layout") and self.answers_layout:
-            for i in range(self.answers_layout.count()):
-                item = self.answers_layout.itemAt(i)
-                if not item or not item.widget():
-                    continue
-                for child in item.widget().findChildren(QLabel):
-                    if child and child.objectName() not in ("recDot", "debugBar"):
-                        child.setStyleSheet(style)
+        """Розмір шрифту питання й відповідей з урахуванням A+/A-."""
+        size = _question_font(len(self.question_label.text())) + self._font_delta
+        self.question_label.setStyleSheet(f"font-size: {size}px;")
+        for card in self._cards:
+            card.label.setStyleSheet(f"font-size: {_option_font(len(card.label.text())) + self._font_delta}px;")
+        if self._open_edit is not None:
+            self._open_edit.setStyleSheet(f"font-size: {OPTION_FONT + self._font_delta}px;")
 
     def _build_ui(self) -> None:
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
 
-        # ---------- верхня панель: бренд | прогрес | учасник | таймер
+        # ---------- верхня панель: тест, учасник | збереження, шрифт, таймер
         topbar = QWidget()
         topbar.setObjectName("quizTopbar")
         top = QHBoxLayout(topbar)
-        top.setContentsMargins(32, 12, 32, 12)
-        top.setSpacing(20)
-
-        logo_label = ThemedLogo("logo-client.png", 30)
-        name_label = QLabel("QuizForge")
-        name_label.setObjectName("logoLabel")
-        top.addWidget(logo_label)
-        top.addWidget(name_label)
-        top.addSpacing(12)
-
-        progress_box = QVBoxLayout()
-        progress_box.setSpacing(6)
-        self.progress_label = QLabel()
-        self.progress_label.setObjectName("progressLabel")
-        self.progress_bar = QProgressBar()
-        self.progress_bar.setTextVisible(False)
-        self.progress_bar.setMinimumWidth(120)
-        progress_box.addWidget(self.progress_label)
-        progress_box.addWidget(self.progress_bar)
-        top.addLayout(progress_box, 1)
-
+        top.setContentsMargins(28, 12, 28, 12)
+        top.setSpacing(16)
+        test_label = AdaptiveLabel(str(self.test.get("title") or ""), max_font=16, min_font=12)
+        test_label.setObjectName("logoLabel")
+        top.addWidget(test_label, 1)
         user = QLabel(str(self.student.get("full_name", "")))
         user.setObjectName("userLabel")
-        user.setMaximumWidth(280)
         top.addWidget(user)
-        is_dark = ui_theme.current_theme() == "dark"
-        switch = ThemePillSwitch(width=56, height=28, is_dark=is_dark)
-        switch.toggled.connect(lambda dark: ui_theme.set_theme("dark" if dark else "light"))
-        top.addWidget(switch)
-
-        # Кнопки зміни шрифту
-        btn_font_down = QPushButton("A-")
-        btn_font_down.setFixedSize(32, 28)
-        btn_font_down.setStyleSheet("font-size: 11px; font-weight: bold;")
-        btn_font_down.setToolTip("Зменшити шрифт")
-        btn_font_down.clicked.connect(self._font_decrease)
-        top.addWidget(btn_font_down)
-        
-        btn_font_up = QPushButton("A+")
-        btn_font_up.setFixedSize(32, 28)
-        btn_font_up.setStyleSheet("font-size: 11px; font-weight: bold;")
-        btn_font_up.setToolTip("Збільшити шрифт")
-        btn_font_up.clicked.connect(self._font_increase)
-        top.addWidget(btn_font_up)
-
+        self.save_label = QLabel("")
+        self.save_label.setObjectName("saveLabel")
+        self.save_label.setMinimumWidth(96)
+        self.save_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        top.addWidget(self.save_label)
+        for text, tip, handler in (("A−", "Зменшити шрифт", self._font_decrease),
+                                   ("A+", "Збільшити шрифт", self._font_increase)):
+            btn = QPushButton(text)
+            btn.setObjectName("fontButton")
+            btn.setFixedSize(44, 36)
+            btn.setToolTip(tip)
+            btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            btn.clicked.connect(handler)
+            top.addWidget(btn)
         self.timer_label = QLabel()
         self.timer_label.setObjectName("timerLabel")
         self.timer_label.setProperty("low", False)
+        self.timer_label.setToolTip("Минуло часу" if int(self.test.get("time_limit_minutes") or 0) <= 0 else "Залишилося часу")
         top.addWidget(self.timer_label)
         root.addWidget(topbar)
+
+        # ---------- смуга повідомлень: порушення й попередження про час
+        self.notice = QFrame()
+        self.notice.setObjectName("notice")
+        notice_row = QHBoxLayout(self.notice)
+        notice_row.setContentsMargins(28, 8, 20, 8)
+        self.notice_label = QLabel()
+        self.notice_label.setObjectName("noticeText")
+        self.notice_label.setWordWrap(True)
+        self.notice_label.setTextFormat(Qt.TextFormat.PlainText)
+        notice_row.addWidget(self.notice_label, 1)
+        close_notice = QPushButton("Зрозуміло")
+        close_notice.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        close_notice.clicked.connect(self.notice.hide)
+        notice_row.addWidget(close_notice)
+        self.notice.hide()
+        root.addWidget(self.notice)
+        self._notice_timer = QTimer(self)
+        self._notice_timer.setSingleShot(True)
+        self._notice_timer.timeout.connect(self.notice.hide)
 
         # ---------- дебаг-бар (режим розробника)
         self.debug_bar = QLabel("")
@@ -261,96 +327,159 @@ class QuizScreen(QWidget):
         self.debug_bar.setVisible(self._dev_mode)
         root.addWidget(self.debug_bar)
 
-        # ---------- центральна колонка (макс. ширина, стискається разом із вікном)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        # ---------- питання ліворуч, карта праворуч
+        body = QHBoxLayout()
+        body.setContentsMargins(0, 0, 28, 0)
+        body.setSpacing(12)
+        self.page_scroll = QScrollArea()
+        self.page_scroll.setWidgetResizable(True)
+        self.page_scroll.setFrameShape(QFrame.Shape.NoFrame)
         page = QWidget()
         grid = QGridLayout(page)
-        grid.setContentsMargins(32, 40, 32, 32)
+        grid.setContentsMargins(40, 32, 28, 32)
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 1000)
         grid.setColumnStretch(2, 1)
         grid.setRowStretch(1, 1)
 
         column = QWidget()
-        column.setMaximumWidth(900)
+        column.setMaximumWidth(1000)
         col = QVBoxLayout(column)
         col.setContentsMargins(0, 0, 0, 0)
-        col.setSpacing(14)
+        col.setSpacing(18)
 
+        meta_row = QHBoxLayout()
         self.meta_label = QLabel()
         self.meta_label.setObjectName("questionMeta")
-        col.addWidget(self.meta_label)
+        self.meta_label.setWordWrap(True)
+        meta_row.addWidget(self.meta_label, 1)
+        self.btn_flag = QPushButton("Повернутися пізніше")
+        self.btn_flag.setObjectName("flagButton")
+        self.btn_flag.setCheckable(True)
+        self.btn_flag.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_flag.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_flag.clicked.connect(self._toggle_flag)
+        self.btn_flag.setVisible(not self._no_return)
+        meta_row.addWidget(self.btn_flag)
+        col.addLayout(meta_row)
 
         self.question_label = QLabel()
         self.question_label.setWordWrap(True)
         self.question_label.setObjectName("questionLabel")
+        self.question_label.setTextFormat(Qt.TextFormat.PlainText)
         self.question_label.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
-        
-        # Scroll area для довгих питань
-        self.question_scroll = QScrollArea()
-        self.question_scroll.setWidgetResizable(True)
-        self.question_scroll.setMinimumHeight(100)
-        self.question_scroll.setMaximumHeight(400)  # Більше місця
-        self.question_scroll.setStyleSheet("QScrollArea { border: none; }")
-        self.question_scroll.setWidget(self.question_label)
-        col.addWidget(self.question_scroll)
-        col.addSpacing(6)
+        col.addWidget(self.question_label)
 
         self.answers_container = QWidget()
         self.answers_layout = QVBoxLayout(self.answers_container)
-        self.answers_layout.setContentsMargins(0, 0, 0, 0)
+        self.answers_layout.setContentsMargins(0, 6, 0, 0)
         self.answers_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
         self.answers_layout.setSpacing(12)
         col.addWidget(self.answers_container)
         col.addStretch(1)
-
         grid.addWidget(column, 0, 1)
-        scroll.setWidget(page)
-        root.addWidget(scroll, 1)
+        self.page_scroll.setWidget(page)
+        body.addWidget(self.page_scroll, 1)
+
+        side = QVBoxLayout()
+        side.setContentsMargins(0, 28, 0, 20)
+        side.setSpacing(12)
+        self.question_map = QuestionMap(len(self.questions), self._go_to, clickable=not self._no_return)
+        side.addWidget(self.question_map)
+        self.btn_finish = QPushButton("Завершити тест")
+        self.btn_finish.setMinimumHeight(44)
+        self.btn_finish.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_finish.clicked.connect(self._confirm_finish)
+        side.addWidget(self.btn_finish)
+        side.addStretch(1)
+        body.addLayout(side)
+        root.addLayout(body, 1)
 
         # ---------- нижня панель: навігація
         footer = QWidget()
         footer.setObjectName("quizFooter")
         nav = QHBoxLayout(footer)
-        nav.setContentsMargins(32, 14, 32, 14)
+        nav.setContentsMargins(28, 14, 28, 14)
         nav.setSpacing(12)
-
         self.btn_prev = QPushButton("← Назад")
-        self.btn_prev.setObjectName("navButton")
+        self.btn_prev.setMinimumSize(130, 46)
         self.btn_prev.clicked.connect(self._prev)
-
-        rec = QLabel("● Запис екрана активний")
-        rec.setObjectName("recDot")
-        rec.setToolTip("Під час тесту ведеться запис екрана та журнал дій")
-
-        self.btn_finish = QPushButton("Завершити тест")
-        self.btn_finish.setObjectName("dangerButton")
-        self.btn_finish.setProperty("nav", True)
-        self.btn_finish.setMinimumHeight(46)
-        self.btn_finish.clicked.connect(self._confirm_finish)
-
+        self.btn_prev.setVisible(not self._no_return)
+        self.rec_label = QLabel()
+        self.rec_label.setObjectName("subtitleLabel")
+        self.rec_label.setToolTip("Програма періодично робить знімки екрана й веде журнал порушень")
         self.btn_next = QPushButton("Далі →")
         self.btn_next.setObjectName("primaryButton")
-        self.btn_next.setMinimumHeight(46)
-        self.btn_next.setMinimumWidth(140)
+        self.btn_next.setMinimumSize(160, 46)
         self.btn_next.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_next.clicked.connect(self._next)
-        self.btn_prev.setMinimumHeight(46)
-        self.btn_prev.setMinimumWidth(130)
-
         nav.addWidget(self.btn_prev)
         nav.addStretch(1)
-        nav.addWidget(rec)
+        nav.addWidget(self.rec_label)
         nav.addStretch(1)
-        nav.addWidget(self.btn_finish)
         nav.addWidget(self.btn_next)
         root.addWidget(footer)
+        self._update_rec_label()
 
+        self._cards: list[OptionCard] = []
         self._option_widgets: list[QWidget] = []
         self._button_group: QButtonGroup | None = None
         self._open_edit: QLineEdit | None = None
+
+        # Поле відкритої відповіді саме забирає цифри й стрілки, тож там скорочення не заважають
+        for n in range(1, 10):
+            QShortcut(QKeySequence(str(n)), self, activated=lambda i=n - 1: self._pick_option(i))
+        QShortcut(QKeySequence(Qt.Key.Key_Left), self, activated=self._prev)
+        QShortcut(QKeySequence(Qt.Key.Key_Right), self, activated=self._next_by_key)
+
+    # ---------- повідомлення й стан
+
+    def _show_notice(self, text: str, kind: str = "warn") -> None:
+        self.notice_label.setText(text)
+        self.notice.setProperty("kind", kind)
+        repolish(self.notice)
+        repolish(self.notice_label)
+        self.notice.show()
+        self._notice_timer.start(NOTICE_MS)
+
+    def _update_rec_label(self) -> None:
+        text = "Ведуться знімки екрана"
+        if self._violation_count:
+            text += f". Порушень: {self._violation_count}"
+        self.rec_label.setText(text)
+
+    def _is_answered(self, question: dict) -> bool:
+        value = self._answers.get(question["id"], "")
+        if question["qtype"] == "open":
+            return bool(value.strip())
+        try:
+            return bool(json.loads(value or "[]"))
+        except (json.JSONDecodeError, TypeError):
+            return False
+
+    def _unanswered(self) -> list[int]:
+        return [i for i, q in enumerate(self.questions) if not self._is_answered(q)]
+
+    def _refresh_map(self) -> None:
+        self.question_map.refresh([self._is_answered(q) for q in self.questions], self._flagged, self._index)
+
+    def _toggle_flag(self) -> None:
+        self._flagged ^= {self._index}
+        self._sync_flag()
+        self._refresh_map()
+
+    def _sync_flag(self) -> None:
+        flagged = self._index in self._flagged
+        self.btn_flag.setChecked(flagged)
+        self.btn_flag.setText("Позначено, повернуся" if flagged else "Повернутися пізніше")
+
+    def _pick_option(self, index: int) -> None:
+        if not self._finished and index < len(self._cards):
+            self._cards[index].button.click()
+
+    def _go_to(self, index: int) -> None:
+        if index != self._index:
+            self._show_question(index)
 
     def _start_timers(self) -> None:
         limit_min = int(self.test.get("time_limit_minutes") or 0)
@@ -376,6 +505,8 @@ class QuizScreen(QWidget):
             qid = self.questions[self._index]["id"]
             self._question_seconds[qid] = self._question_seconds.get(qid, 0) + 1
         self._update_timer_label()
+        if not self._unlimited and self._seconds_left in TIME_WARNINGS:
+            self._show_notice(TIME_WARNINGS[self._seconds_left], "bad" if self._seconds_left <= 60 else "warn")
         if not self._unlimited and self._seconds_left <= 0:
             self._auto_finish()
 
@@ -401,11 +532,7 @@ class QuizScreen(QWidget):
         s = max(0, self._seconds_left)
         h, rem = divmod(s, 3600)
         m, sec = divmod(rem, 60)
-        prefix = "⏱" if self._unlimited else "⏱"
-        if h > 0:
-            self.timer_label.setText(f"{prefix} {h:02d}:{m:02d}:{sec:02d}")
-        else:
-            self.timer_label.setText(f"{prefix} {m:02d}:{sec:02d}")
+        self.timer_label.setText(f"{h}:{m:02d}:{sec:02d}" if h > 0 else f"{m:02d}:{sec:02d}")
         # Червоний тільки для лімітованого режиму
         if not self._unlimited and s <= 60:
             if not self.timer_label.property("low"):
@@ -415,95 +542,90 @@ class QuizScreen(QWidget):
     def _show_question(self, index: int) -> None:
         if not self.questions:
             return
-        # Зберегти час попереднього
-        self._save_current_answer()
-        self._persist_question_time()
+        # Зберегти відповідь і час попереднього. Перший показ зберігати ще нічого
+        if self._current_q_start is not None:
+            self._save_current_answer()
+            self._persist_question_time()
 
         self._index = index
         q = self.questions[index]
         self._current_q_start = datetime.now(timezone.utc)
 
         total = len(self.questions)
-        self.progress_label.setText(f"Питання {index + 1} з {total}")
-        self.progress_bar.setRange(0, max(total, 1))
-        self.progress_bar.setValue(index + 1)
-        q_text = q["text"] or ""
-        self.question_label.setText(q_text)
-        # Адаптивний шрифт для питання
-        q_font_size = _adaptive_font_size(len(q_text), is_question=True)
-        self.question_label.setStyleSheet(f"font-size: {q_font_size}px; line-height: 1.5;")
+        self.question_label.setText(q["text"] or "")
         kinds = {
-            "single": "Одна правильна відповідь",
-            "multiple": "Оберіть усі правильні відповіді",
-            "open": "Відкрита відповідь",
+            "single": "одна правильна відповідь",
+            "multiple": "оберіть усі правильні відповіді",
+            "open": "впишіть відповідь",
         }
-        pts = q.get("points")
-        meta = kinds.get(q["qtype"], "")
-        if pts:
-            meta += f" · {float(pts):g} {'бал' if float(pts) == 1 else 'балів'}"
+        meta = f"Питання {index + 1} з {total}: {kinds.get(q['qtype'], '')}"
+        if q.get("points"):
+            meta += f". {_points_text(float(q['points']))}"
         self.meta_label.setText(meta)
         self._update_debug()
 
-        # Очистити варіанти
         while self.answers_layout.count():
-            item = self.answers_layout.takeAt(0)
-            w = item.widget()
+            w = self.answers_layout.takeAt(0).widget()
             if w:
+                w.hide()
                 w.deleteLater()
+        self._cards.clear()
         self._option_widgets.clear()
         self._button_group = None
         self._open_edit = None
 
-        qtype = q["qtype"]
         saved = self._answers.get(q["id"], "")
-
-        if qtype == "open":
+        if q["qtype"] == "open":
             self._open_edit = QLineEdit()
-            self._open_edit.setPlaceholderText("Ваша відповідь…")
-            self._open_edit.setMinimumHeight(56)
-            self._open_edit.setObjectName("openAnswer")
-            if saved:
-                self._open_edit.setText(saved)
+            self._open_edit.setPlaceholderText("Ваша відповідь")
+            self._open_edit.setMinimumHeight(60)
+            self._open_edit.setText(saved)
             self._open_edit.textChanged.connect(lambda: self._save_current_answer())
             self.answers_layout.addWidget(self._open_edit)
+            self._open_edit.setFocus()
         else:
-            opts = list(
-                self.db.fetchall(
-                    "SELECT id, text, is_correct, order_index FROM options "
-                    "WHERE question_id = ? ORDER BY order_index, id",
-                    (q["id"],),
-                )
-            )
-            if self.test.get("shuffle_options"):
-                random.shuffle(opts)
+            self._add_options(q, saved)
 
-            try:
-                selected_ids = set(json.loads(saved or "[]"))
-            except (json.JSONDecodeError, TypeError):
-                selected_ids = set()
-
-            if qtype == "single":
-                self._button_group = QButtonGroup(self)
-                self._button_group.setExclusive(True)
-                for opt in opts:
-                    container, btn = _create_option_widget(opt["text"], opt["id"], is_radio=True)
-                    if opt["id"] in selected_ids:
-                        btn.setChecked(True)
-                    btn.toggled.connect(lambda checked: self._save_current_answer() if checked else None)
-                    self._button_group.addButton(btn)
-                    self.answers_layout.addWidget(container)
-                    self._option_widgets.append(btn)
-            else:  # multiple
-                for opt in opts:
-                    container, btn = _create_option_widget(opt["text"], opt["id"], is_radio=False)
-                    if opt["id"] in selected_ids:
-                        btn.setChecked(True)
-                    btn.stateChanged.connect(lambda: self._save_current_answer())
-                    self.answers_layout.addWidget(container)
-                    self._option_widgets.append(btn)
-
+        self._apply_font_size()
+        self._sync_flag()
+        self._refresh_map()
+        self.page_scroll.verticalScrollBar().setValue(0)
         self.btn_prev.setEnabled(index > 0)
-        self.btn_next.setEnabled(index < total - 1)
+        self.btn_next.setText("Далі →" if index < total - 1 else "Завершити тест")
+
+    def _add_options(self, q: dict, saved: str) -> None:
+        opts = list(self.db.fetchall(
+            "SELECT id, text FROM options WHERE question_id = ? ORDER BY order_index, id", (q["id"],)))
+        if self.test.get("shuffle_options"):
+            opts = self._shuffled_once(q["id"], opts)
+        try:
+            selected_ids = set(json.loads(saved or "[]"))
+        except (json.JSONDecodeError, TypeError):
+            selected_ids = set()
+
+        is_single = q["qtype"] == "single"
+        if is_single:
+            self._button_group = QButtonGroup(self)
+        for number, opt in enumerate(opts, 1):
+            card = OptionCard(opt["text"], opt["id"], number, is_radio=is_single)
+            card.button.setChecked(opt["id"] in selected_ids)
+            if is_single:
+                self._button_group.addButton(card.button)
+                card.button.toggled.connect(lambda checked: self._save_current_answer() if checked else None)
+            else:
+                card.button.toggled.connect(lambda _checked: self._save_current_answer())
+            self.answers_layout.addWidget(card)
+            self._cards.append(card)
+            self._option_widgets.append(card.button)
+
+    def _shuffled_once(self, question_id: int, opts: list) -> list:
+        """Перемішує варіанти один раз: після повернення до питання порядок той самий."""
+        if question_id not in self._option_order:
+            ids = [o["id"] for o in opts]
+            random.shuffle(ids)
+            self._option_order[question_id] = ids
+        by_id = {o["id"]: o for o in opts}
+        return [by_id[i] for i in self._option_order[question_id] if i in by_id]
 
     def _collect_answer(self) -> str:
         q = self.questions[self._index]
@@ -524,7 +646,21 @@ class QuizScreen(QWidget):
         q = self.questions[self._index]
         selected = self._collect_answer()
         self._answers[q["id"]] = selected
-        # UPSERT у БД
+        self._refresh_map()
+        try:
+            self._store_answer(q, selected)
+        except sqlite3.Error:
+            logger.exception("Не вдалося зберегти відповідь attempt=%s", self.attempt_id)
+            self._set_save_state("Не збережено", failed=True)
+        else:
+            self._set_save_state("Збережено" if self._is_answered(q) else "")
+
+    def _set_save_state(self, text: str, failed: bool = False) -> None:
+        self.save_label.setText(text)
+        self.save_label.setProperty("failed", failed)
+        repolish(self.save_label)
+
+    def _store_answer(self, q: dict, selected: str) -> None:
         existing = self.db.fetchone(
             "SELECT id FROM answers WHERE attempt_id = ? AND question_id = ?",
             (self.attempt_id, q["id"]),
@@ -575,66 +711,57 @@ class QuizScreen(QWidget):
             )
 
     def _prev(self) -> None:
-        if self._index > 0:
+        if self._index > 0 and not self._no_return:
             self._show_question(self._index - 1)
 
-    def _next(self) -> None:
+    def _next_by_key(self) -> None:
+        # Стрілка гортає питання, але не завершує тест
         if self._index < len(self.questions) - 1:
+            self._next()
+
+    def _next(self) -> None:
+        if self._index >= len(self.questions) - 1:
+            self._confirm_finish()
+            return
+        if self._no_return and not self._is_answered(self.questions[self._index]) and not self._confirm_skip():
+            return
+        if not self._finished:
             self._show_question(self._index + 1)
 
-    def _unanswered_count(self) -> int:
-        count = 0
-        for q in self.questions:
-            val = self._answers.get(q["id"], "")
-            if q["qtype"] == "open":
-                if not val.strip():
-                    count += 1
-            else:
-                try:
-                    ids = json.loads(val or "[]")
-                except (json.JSONDecodeError, TypeError):
-                    ids = []
-                if not ids:
-                    count += 1
-        return count
-
-    def _confirm_finish(self) -> None:
-        unanswered = self._unanswered_count()
-        msg = "Завершити тест?"
-        if unanswered:
-            msg = (
-                f"Є {unanswered} питань без відповіді.\n"
-                "Після завершення змінити відповіді буде неможливо.\n\n"
-                "Завершити тест?"
-            )
+    def _confirm_skip(self) -> bool:
         self._ignore_focus = True
         try:
             reply = Msg.question(
-                self,
-                "Завершення",
-                msg,
-                Msg.StandardButton.Yes | Msg.StandardButton.No,
-                Msg.StandardButton.No,
-                yes_text="Завершити тест",
-                no_text="Повернутися",
+                self, "Питання без відповіді", "Повернутися до цього питання буде неможливо.",
+                default=Msg.StandardButton.No, yes_text="Пропустити", no_text="Відповісти",
+                primary=Msg.StandardButton.No,
             )
         finally:
             self._ignore_focus = False
-        if reply == Msg.StandardButton.Yes:
-            self._finish()
+        return reply == Msg.StandardButton.Yes
 
-    def _auto_finish(self) -> None:
-        if self._finished:
-            return
+    def _confirm_finish(self) -> None:
+        dlg = FinishConfirm(self, self._unanswered(), sorted(self._flagged), can_jump=not self._no_return)
         self._ignore_focus = True
         try:
-            Msg.information(
-                self,
-                "Час вичерпано",
-                "Час тесту закінчився. Тест завершується автоматично.",
-            )
+            accepted = dlg.exec() == QDialog.DialogCode.Accepted
         finally:
             self._ignore_focus = False
+        if self._finished:  # поки вікно було відкрите, вийшов час
+            return
+        if accepted:
+            self._finish()
+        elif dlg.target is not None:
+            self._go_to(dlg.target)
+
+    def _auto_finish(self) -> None:
+        """Час вийшов: завершуємо одразу, про це скаже фінальне вікно."""
+        if self._finished:
+            return
+        self.timed_out = True
+        dialog = QApplication.activeModalWidget()
+        if isinstance(dialog, QDialog):
+            dialog.reject()
         self._finish()
 
     def _start_monitors(self) -> None:
@@ -670,6 +797,7 @@ class QuizScreen(QWidget):
         if self._finished:
             return
         self._violation_count += 1
+        self._update_rec_label()
         qnum = self._index + 1 if self.questions else None
         student_id = self.student.get("id") or 0
 
@@ -709,17 +837,21 @@ class QuizScreen(QWidget):
             except Exception:
                 pass
 
-        if silent:
+        # Якщо діалог уже відкрито, порушення лише записується: вікна не накопичуються
+        if silent or self._ignore_focus:
             return
 
-        # Попередження замість блокування
         labels = {
             "focus_lost": "Спроба згорнути або перемкнути вікно",
             "blocked_key": f"Натиснуто заборонену комбінацію: {details}",
             "blacklist_process": f"Виявлено сторонню програму: {details}",
             "emergency_close": "Спроба аварійного закриття",
+            "display_added": f"Підключено ще один екран: {details}",
         }
         text = labels.get(vtype, f"Зафіксовано порушення: {details or vtype}")
+        if vtype not in SERIOUS_VIOLATIONS:
+            self._show_notice(f"{text}. Порушення записано у звіт.", "bad")
+            return
         self._ignore_focus = True
         try:
             Msg.warning(
@@ -731,27 +863,27 @@ class QuizScreen(QWidget):
             self._ignore_focus = False
 
     def handle_blocked_key(self, combo: str) -> None:
-        """Діалог для будь-якої забороненої комбінації."""
+        """Alt+F4 — спроба вийти, тому питаємо. Про решту комбінацій повідомляє смуга."""
         if self._finished:
             return
+        if combo != "Alt+F4":
+            self.record_violation("blocked_key", combo)
+            return
         self.record_violation("blocked_key", combo, silent=True)
+        if self._ignore_focus:
+            return
         self._ignore_focus = True
         try:
             reply = Msg.question(
                 self,
-                "Порушення",
-                f"Порушення: натиснуто комбінацію клавіш «{combo}».\n"
-                "Бажаєте завершити тест?\n\n"
-                "Завершити — тест завершиться, результати не зараховуються, "
-                "звіт буде надіслано.\n"
-                "Продовжити — тест продовжиться, порушення записано в звіт.",
-                Msg.StandardButton.Yes | Msg.StandardButton.No,
-                Msg.StandardButton.No,
-                yes_text="Завершити",
-                no_text="Продовжити",
+                "Вийти з тесту?",
+                "Натиснуто Alt+F4. Це записано у звіт як порушення.\n\n"
+                "Якщо завершити зараз, результат не зарахується, а спроба буде використана.",
+                default=Msg.StandardButton.No,
+                yes_text="Завершити без результату",
+                no_text="Продовжити тест",
+                primary=Msg.StandardButton.No,
             )
-            # Перейменовуємо кнопки через setButtonText якщо можливо
-            # (стандартні Yes/No залишаємо, текст у повідомленні пояснює)
         finally:
             self._ignore_focus = False
         if reply == Msg.StandardButton.Yes:
@@ -780,6 +912,13 @@ class QuizScreen(QWidget):
         self._finished = True
         self._tick_timer.stop()
         self._stop_monitors()
+        try:
+            self._store_result(zero_score, user_aborted)
+        finally:
+            # Навіть якщо БД недоступна, блокування екрана треба зняти
+            self.on_finished()
+
+    def _store_result(self, zero_score: bool, user_aborted: bool) -> None:
         self._save_current_answer()
         self._persist_question_time()
 
@@ -833,8 +972,6 @@ class QuizScreen(QWidget):
             from PyQt6.QtCore import QTimer
             QTimer.singleShot(100, lambda: self._send_report_async(report_path))
 
-        self.on_finished()
-
     def _send_report_async(self, report_path) -> None:
         """Асинхронна відправка звіту (не блокує UI)."""
         import threading
@@ -849,48 +986,3 @@ class QuizScreen(QWidget):
             except Exception:
                 logger.exception("Помилка відправки звіту")
         threading.Thread(target=_send, daemon=True).start()
-
-
-class FinishedScreen(QWidget):
-    """Екран після завершення тесту."""
-
-    def __init__(
-        self,
-        config: dict[str, Any],
-        score_info: dict[str, Any] | None = None,
-        parent: QWidget | None = None,
-    ) -> None:
-        super().__init__(parent)
-        card, lay = centered_card(self, max_width=480)
-        lay.setSpacing(14)
-        lay.addWidget(brand_row("logo-client.png", 44))
-        lay.addSpacing(6)
-
-        badge = QLabel("✓")
-        badge.setObjectName("dialogIcon")
-        badge.setProperty("kind", "ok")
-        badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        lay.addWidget(badge, alignment=Qt.AlignmentFlag.AlignHCenter)
-
-        title = align_center(QLabel("Тест завершено"))
-        title.setObjectName("titleLabel")
-        lay.addWidget(title)
-        thanks = align_center(QLabel("Дякуємо за участь!"))
-        thanks.setObjectName("bodyLabel")
-        lay.addWidget(thanks)
-        sent = align_center(QLabel("Звіт надіслано адміністратору."))
-        sent.setObjectName("subtitleLabel")
-        lay.addWidget(sent)
-        lay.addSpacing(6)
-
-        btn = QPushButton("Закрити")
-        btn.setObjectName("primaryButton")
-        btn.setMinimumHeight(48)
-        btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        btn.clicked.connect(self._close_app)
-        lay.addWidget(btn)
-        self.btn_close = btn
-
-    def _close_app(self) -> None:
-        from PyQt6.QtWidgets import QApplication
-        QApplication.instance().quit()

@@ -1,18 +1,14 @@
 /* QuizForge — дизайн-система. Гнучкі розміри + захист від накладання */
 
 /* ---------- База ---------- */
-QWidget {
-    font-family: "Inter", "Segoe UI Variable", "Segoe UI", "Noto Sans", sans-serif;
-    font-size: 14px;
-    background: transparent;
-    color: @TEXT@;
-}
+/* Загальний шрифт і колір тексту задають QFont і QPalette у core/ui_theme.py. Правило для всіх
+   QWidget змушувало Qt перераховувати кожен віджет і майже вдвічі сповільнювало зміну теми. */
 /* Екран тесту — непрозорий фон */
 QWidget#quizScreen {
     background-color: @BG@;
 }
 QMainWindow, QDialog { background-color: @BG@; }
-QScrollArea { border: none; background: transparent; }
+QScrollArea, QScrollArea > QWidget > QWidget { border: none; background: transparent; }
 QToolTip {
     background-color: @BTN@;
     color: @TEXT@;
@@ -157,37 +153,39 @@ QPushButton:pressed {
     background-color: @SELECT@;
     border-color: @BORDER3@;
 }
-QPushButton#primaryButton { background-color: @ACCENT@; border-color: @ACCENT@; color: #FFFFFF; }
+QPushButton#primaryButton { background-color: @ACCENT_BTN@; border-color: @ACCENT_BTN@; color: #FFFFFF; }
 QPushButton#primaryButton:hover { 
-    background-color: @ACCENT@; 
+    background-color: @ACCENT_BTN@; 
     border-color: @STRONG@;
 }
 QPushButton#dangerButton { color: @ERR_FG@; }
 QPushButton#dangerButton:hover { background-color: @ERR_HOVER@; border-color: @ERR_ACCENT@; }
+QPushButton:disabled, QPushButton#primaryButton:disabled, QPushButton#dangerButton:disabled {
+    background-color: @BG@;
+    border-color: @BORDER@;
+    color: @DISABLED@;
+}
 
 /* ---------- Іконкові кнопки ---------- */
 QPushButton#iconBtn {
     background: transparent;
     border: 1px solid transparent;
     border-radius: 8px;
-    padding: 6px;
-    min-width: 32px;
-    min-height: 32px;
-    max-width: 40px;
-    max-height: 40px;
+    padding: 0;
+    min-width: 38px;
+    max-width: 38px;
+    min-height: 38px;
+    max-height: 38px;
 }
-QPushButton#iconBtn:hover {
-    background-color: @BTN_HOVER@;
-    border-color: @BORDER@;
-}
-QPushButton#iconBtn[danger="true"]:hover {
-    background-color: #3A1D22;
-    border-color: #F87171;
-}
-QPushButton#iconBtn[accent="true"]:hover {
-    background-color: rgba(59, 130, 246, 0.15);
-    border-color: #3b82f6;
-}
+QPushButton#iconBtn[small="true"] { min-width: 30px; max-width: 30px; min-height: 30px; max-height: 30px; }
+QPushButton#iconBtn:hover { background-color: @BTN_HOVER@; border-color: @BORDER2@; }
+QPushButton#iconBtn:pressed { background-color: @SELECT@; }
+QPushButton#iconBtn:focus { border-color: @ACCENT@; }
+QPushButton#iconBtn:disabled { background: transparent; border-color: transparent; }
+QPushButton#iconBtn[kind="danger"]:hover { background-color: @ERR_HOVER@; border-color: @ERR_ACCENT@; }
+QPushButton#iconBtn[kind="primary"] { background-color: @ACCENT_BTN@; border-color: @ACCENT_BTN@; }
+QPushButton#iconBtn[kind="primary"]:hover { border-color: @STRONG@; }
+QPushButton#iconBtn[kind="primary"]:disabled { background-color: @BG@; border-color: @BORDER@; }
 
 /* ---------- Таблиці (гнучкі) ---------- */
 QTableWidget, QTableView {
@@ -222,7 +220,7 @@ QListWidget {
 }
 QListWidget::item { padding: 8px 10px; border-radius: 6px; }
 QListWidget::item:hover { background-color: @ROW_HOVER@; }
-QListWidget::item:selected { background-color: @SELECT@; }
+QListWidget::item:selected { background-color: @SELECT@; color: @TEXT@; }
 
 /* ---------- Скрол (консистентний) ---------- */
 QScrollBar:vertical {
@@ -327,31 +325,106 @@ QPushButton#themeToggle:hover { color: @STRONG@; border-color: @BORDER3@; }
 
 /* ---------- Чекбокси та радіо ---------- */
 QCheckBox, QRadioButton { spacing: 8px; }
-QCheckBox::indicator, QRadioButton::indicator {
-    width: 18px;
-    height: 18px;
-    border: 1px solid @BORDER2@;
-    background: @INPUT@;
-}
-QCheckBox::indicator {
-    border-radius: 4px;
-}
-QRadioButton::indicator {
-    border-radius: 9px;
-}
-QCheckBox::indicator:hover, QRadioButton::indicator:hover {
-    border-color: @ACCENT@;
-}
-QCheckBox::indicator:checked {
-    background: @ACCENT@;
-    border-color: @ACCENT@;
-}
-QRadioButton::indicator:checked {
-    background: @ACCENT@;
-    border-color: @ACCENT@;
-}
+QCheckBox::indicator, QRadioButton::indicator { width: 20px; height: 20px; }
+QCheckBox::indicator { image: url(@ICONS@/check-off.svg); }
+QCheckBox::indicator:hover { image: url(@ICONS@/check-off-hover.svg); }
+QCheckBox::indicator:checked { image: url(@ICONS@/check-on.svg); }
+QRadioButton::indicator { image: url(@ICONS@/radio-off.svg); }
+QRadioButton::indicator:hover { image: url(@ICONS@/radio-off-hover.svg); }
+QRadioButton::indicator:checked { image: url(@ICONS@/radio-on.svg); }
 
 /* ---------- Спліттер ---------- */
-QSplitter::handle { background: @BORDER@; }
-QSplitter::handle:horizontal { width: 2px; }
-QSplitter::handle:vertical { height: 2px; }
+/* Лише проміжок між картками. Тягнути його можна, лінії немає */
+QSplitter::handle { background: transparent; }
+
+/* ---------- Екран тесту ---------- */
+QWidget#screenCover { background-color: @BG@; }
+QWidget#quizTopbar { background-color: @SURFACE@; border-bottom: 1px solid @BORDER@; }
+QWidget#quizFooter { background-color: @SURFACE@; border-top: 1px solid @BORDER@; }
+QLabel#questionMeta { font-size: 15px; color: @MUTED@; }
+QLabel#userLabel { font-size: 14px; color: @TEXT2@; }
+QLabel#saveLabel { font-size: 13px; color: @MUTED@; }
+QLabel#saveLabel[failed="true"] { color: @ERR_FG@; font-weight: 600; }
+QLabel#questionLabel { font-weight: 600; color: @STRONG@; }
+QPushButton#fontButton { padding: 0; min-width: 42px; max-width: 42px; min-height: 34px; max-height: 34px; font-weight: 600; }
+QLabel#timerLabel {
+    font-size: 20px;
+    font-weight: 700;
+    color: @STRONG@;
+    border-radius: 8px;
+    padding: 4px 12px;
+}
+QLabel#timerLabel[low="true"] { color: @ERR_FG@; background-color: @ERR_BG@; }
+QWidget#optionCard {
+    background-color: @SURFACE@;
+    border: 1px solid @BORDER2@;
+    border-radius: 12px;
+}
+QWidget#optionCard:hover { border-color: @ACCENT@; }
+QWidget#optionCard[selected="true"] { background-color: @SELECT@; border: 2px solid @ACCENT@; }
+QLabel#keyHint {
+    min-width: 26px;
+    max-width: 26px;
+    min-height: 26px;
+    max-height: 26px;
+    font-size: 13px;
+    color: @MUTED@;
+    border: 1px solid @BORDER2@;
+    border-radius: 6px;
+}
+QPushButton#flagButton { color: @TEXT2@; }
+QPushButton#flagButton:checked { color: @WARN_FG@; background-color: @WARN_BG@; border-color: @WARN_FG@; }
+
+QPushButton#mapCell { padding: 0; min-width: 40px; max-width: 40px; min-height: 36px; max-height: 36px; font-weight: 600; background-color: @SURFACE@; }
+QPushButton#mapCell[answered="true"] { background-color: @SELECT@; border-color: @SELECT@; }
+QPushButton#mapCell[flagged="true"] { color: @WARN_FG@; background-color: @WARN_BG@; border-color: @WARN_BG@; }
+QPushButton#mapCell[flagged="true"][answered="true"] { border: 2px solid @INFO_FG@; min-width: 38px; max-width: 38px; min-height: 34px; max-height: 34px; }
+QPushButton#mapCell[current="true"] { border: 2px solid @STRONG@; min-width: 38px; max-width: 38px; min-height: 34px; max-height: 34px; }
+QFrame#mapLegend { border: 1px solid @BORDER2@; border-radius: 4px; background-color: @SURFACE@; }
+QFrame#mapLegend[state="answered"] { background-color: @SELECT@; border-color: @SELECT@; }
+QFrame#mapLegend[state="flagged"] { background-color: @WARN_BG@; border-color: @WARN_FG@; }
+
+QFrame#notice { background-color: @WARN_BG@; }
+QFrame#notice[kind="bad"] { background-color: @ERR_BG@; }
+QLabel#noticeText { font-size: 15px; font-weight: 600; color: @WARN_FG@; }
+QFrame#notice[kind="bad"] QLabel#noticeText { color: @ERR_FG@; }
+QLabel#debugBar { font-size: 12px; color: @WARN_FG@; background-color: @WARN_BG@; padding: 4px 32px; }
+
+/* ---------- Значки діалогів, картки, підказки ---------- */
+QLabel#dialogIcon {
+    font-size: 18px;
+    font-weight: 700;
+    min-width: 40px;
+    max-width: 40px;
+    min-height: 40px;
+    max-height: 40px;
+    border-radius: 20px;
+    color: @INFO_FG@;
+    background-color: @INFO_BG@;
+}
+QLabel#dialogIcon[kind="warn"] { color: @WARN_FG@; background-color: @WARN_BG@; }
+QLabel#dialogIcon[kind="error"] { color: @ERR_FG@; background-color: @ERR_BG@; }
+QLabel#dialogIcon[kind="ok"] { color: @OK_FG@; background-color: @OK_BG@; }
+QFrame#statCard { background-color: @SURFACE@; border: 1px solid @BORDER@; border-radius: 10px; }
+QLabel#statValue { font-size: 18px; font-weight: 700; color: @STRONG@; }
+QLabel#hintLabel { font-size: 12px; color: @HINT_TEXT@; }
+QLabel#bodyLabel { font-size: 14px; color: @TEXT2@; }
+
+/* ---------- Перегляд спроби ---------- */
+QLabel#statValue[tone="ok"] { color: @OK_FG@; }
+QLabel#statValue[tone="bad"] { color: @ERR_FG@; }
+QLabel#answerWrong { font-size: 14px; color: @ERR_FG@; }
+QLabel#answerRight { font-size: 14px; color: @OK_FG@; }
+QLabel#thumb { background-color: @BG@; border: 1px solid @BORDER@; border-radius: 6px; color: @MUTED@; font-size: 12px; }
+QFrame#listRow { border: none; border-top: 1px solid @BORDER@; }
+
+/* ---------- Вхід ---------- */
+QLabel#stepLabel { font-size: 13px; color: @MUTED@; padding: 6px 2px; background: transparent; border-bottom: 3px solid @BORDER@; }
+QLabel#stepLabel[state="done"] { color: @TEXT2@; border-bottom-color: @OK_DOT@; }
+QLabel#stepLabel[state="current"] { color: @STRONG@; font-weight: 600; border-bottom-color: @ACCENT@; }
+QLineEdit#codeInput { font-size: 28px; font-weight: 600; letter-spacing: 8px; }
+QLabel#scoreLabel { font-size: 44px; font-weight: 700; color: @STRONG@; }
+
+/* ---------- Список тестів ---------- */
+QListWidget#testList { font-size: 14px; }
+QListWidget#testList::item { padding: 12px 14px; }

@@ -243,6 +243,7 @@ def build_report(db: Database, attempt_id: int) -> Path:
     status_map = {
         "completed": "Завершено",
         "blocked": "Заблоковано",
+        "aborted": "Завершено користувачем",
         "in_progress": "Проходить",
         "waiting": "Очікує",
     }
@@ -390,6 +391,7 @@ def build_report(db: Database, attempt_id: int) -> Path:
             "blocked_key": "Заборонена комбінація",
             "emergency_close": "Аварійне закриття",
             "blacklist_process": "Сторонній додаток",
+            "display_added": "Підключено екран",
             "threshold_exceeded": "Поріг порушень",
         }
         for v in violations:

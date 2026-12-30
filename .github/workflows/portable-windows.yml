@@ -83,7 +83,19 @@ jobs:
           cp -r assets fonts "$NAME/"
           7z a "$NAME.zip" "$NAME"
 
-      # Реліз лише з main: ручний запуск на іншій гілці тільки перевіряє, що збірка проходить
+      # Ручний запуск на іншій гілці: попередній реліз для перевірки, Latest не змінюється
+      - name: Publish test release
+        if: github.ref != 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "test-${{ github.run_number }}" "QuizForge-build-${{ github.run_number }}.zip" \
+            --prerelease --latest=false --target "$GITHUB_SHA" \
+            --title "QuizForge, тестова збірка ${{ github.run_number }}" \
+            --notes "Збірка для перевірки до злиття в main, коміт $GITHUB_SHA"
+
+      # Реліз лише з main
       - name: Publish release
         if: github.ref == 'refs/heads/main'
         shell: bash

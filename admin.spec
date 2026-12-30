@@ -13,7 +13,7 @@ hiddenimports = collect_submodules('admin') + collect_submodules('core') + [
     'admin', 'admin.students_tab', 'admin.tests_tab', 'admin.results_tab',
     'core', 'core.ui_kit', 'core.ui_theme', 'core.db', 'core.dialogs',
     'core.config_loader', 'core.admin_auth', 'core.mailer', 'core.otp',
-    'core.scoring', 'core.report_builder', 'PyQt6.QtSvg', 'PyQt6.sip', 'qtawesome',
+    'core.scoring', 'core.report_builder', 'PyQt6.QtSvg', 'PyQt6.sip',
 ]
 
 a = Analysis(

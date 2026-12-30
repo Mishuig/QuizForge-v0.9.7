@@ -4,6 +4,8 @@ from PyQt6.QtCore import Qt, QTimer, QPointF, pyqtSignal
 from PyQt6.QtGui import QPainter, QColor, QPen, QPainterPath
 from PyQt6.QtWidgets import QWidget
 
+from core import ui_theme
+
 
 class ThemePillSwitch(QWidget):
     """Анімований перемикач з жовтим сонцем та місяцем."""
@@ -20,6 +22,11 @@ class ThemePillSwitch(QWidget):
 
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._animate)
+        # Тему могли змінити іншим перемикачем
+        ui_theme.bus.changed.connect(self._on_theme_changed)
+
+    def _on_theme_changed(self, theme: str) -> None:
+        self.setDark(theme == "dark")
 
     def isDark(self) -> bool:
         return self._is_dark
@@ -31,12 +38,17 @@ class ThemePillSwitch(QWidget):
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
+            # Спершу показуємо новий стан, потім перефарбовуємо програму: інакше клік здається непоміченим
             self._is_dark = not self._is_dark
+            self._knob_x = self._target()
+            self.repaint()
             self.toggled.emit(self._is_dark)
-            self._timer.start(12)
+
+    def _target(self) -> float:
+        return float(self.width() - self._radius) if self._is_dark else float(self._radius)
 
     def _animate(self):
-        target = float(self.width() - self._radius) if self._is_dark else float(self._radius)
+        target = self._target()
         diff = target - self._knob_x
         if abs(diff) < 0.5:
             self._knob_x = target

@@ -12,10 +12,11 @@ import json
 import logging
 import sys
 import tempfile
+from functools import lru_cache
 from pathlib import Path
 
 from PyQt6.QtCore import QObject, Qt, pyqtSignal
-from PyQt6.QtGui import QBrush, QColor, QFont, QFontDatabase, QPixmap
+from PyQt6.QtGui import QBrush, QColor, QFont, QFontDatabase, QPalette, QPixmap
 from PyQt6.QtWidgets import QApplication, QTableWidgetItem, QWidget
 
 logger = logging.getLogger(__name__)
@@ -25,6 +26,8 @@ ASSETS = ROOT / "assets"
 QSS_PATH = ROOT / "client" / "ui" / "styles.qss"
 DEFAULT_ACCENT = "#3b82f6"
 DEFAULT_THEME = "light"
+BASE_FONT_PX = 14
+ATTACHED = "quizforgeTheme"  # позначка вікон, які оновлює set_theme()
 THEMES = ("dark", "light")
 
 PALETTES: dict[str, dict[str, str]] = {
@@ -96,6 +99,20 @@ def _shade(hex_color: str, factor: float) -> str:
     return c.lighter(int(factor * 100)).name() if factor >= 1 else c.darker(int(100 / max(factor, 0.01))).name()
 
 
+def _luminance(color: QColor) -> float:
+    def linear(v: float) -> float:
+        return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+    return 0.2126 * linear(color.redF()) + 0.7152 * linear(color.greenF()) + 0.0722 * linear(color.blueF())
+
+
+def button_accent(accent: str) -> str:
+    """Акцент, затемнений настільки, щоб білий текст на кнопці читався (контраст від 4.5)."""
+    color = QColor(accent)
+    while 1.05 / (_luminance(color) + 0.05) < 4.5:
+        color = QColor(color.darker(104).name())  # округлення до hex може зменшити контраст
+    return color.name()
+
+
 def _load_fonts(app: QApplication) -> None:
     family = None
     for path in sorted((ROOT / "fonts").glob("Inter*.[ot]tf")):
@@ -103,13 +120,15 @@ def _load_fonts(app: QApplication) -> None:
         if fid != -1 and not family:
             fams = QFontDatabase.applicationFontFamilies(fid)
             family = fams[0] if fams else None
-    if family:
-        app.setFont(QFont(family, 10))
+    font = QFont(family or "Segoe UI")
+    font.setPixelSize(BASE_FONT_PX)
+    app.setFont(font)
 
 
 def _write_icons(accent: str, theme: str) -> str:
     pal = PALETTES[theme]
     acc = QColor(accent).name()
+    btn = button_accent(accent)
     ring, bg, chevron = pal["RING"], pal["INPUT"], pal["MUTED"]
     icons = {
         "radio-off": f'<circle cx="10" cy="10" r="8" fill="{bg}" stroke="{ring}" stroke-width="2"/>',
@@ -117,7 +136,7 @@ def _write_icons(accent: str, theme: str) -> str:
         "radio-on": f'<circle cx="10" cy="10" r="8" fill="{bg}" stroke="{acc}" stroke-width="2"/><circle cx="10" cy="10" r="4.5" fill="{acc}"/>',
         "check-off": f'<rect x="1" y="1" width="18" height="18" rx="5" fill="{bg}" stroke="{ring}" stroke-width="2"/>',
         "check-off-hover": f'<rect x="1" y="1" width="18" height="18" rx="5" fill="{bg}" stroke="{acc}" stroke-width="2"/>',
-        "check-on": f'<rect x="1" y="1" width="18" height="18" rx="5" fill="{acc}" stroke="{acc}" stroke-width="2"/>'
+        "check-on": f'<rect x="1" y="1" width="18" height="18" rx="5" fill="{btn}" stroke="{btn}" stroke-width="2"/>'
                     '<path d="M5.5 10.5l3 3 6-6.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
     }
     folder = Path(tempfile.gettempdir()) / f"quizforge-ui-{theme}-{acc.lstrip('#')}"
@@ -139,12 +158,30 @@ def _write_icons(accent: str, theme: str) -> str:
     return folder.as_posix()
 
 
+def _palette(accent: str, theme: str) -> QPalette:
+    """Кольори за замовчуванням для всього, що не описано в QSS."""
+    pal, result = PALETTES[theme], QPalette()
+    role = QPalette.ColorRole
+    for name, key in ((role.Window, "BG"), (role.WindowText, "TEXT"), (role.Base, "INPUT"), (role.AlternateBase, "SURFACE"),
+                      (role.Text, "TEXT"), (role.Button, "BTN"), (role.ButtonText, "TEXT"), (role.BrightText, "STRONG"),
+                      (role.ToolTipBase, "BTN"), (role.ToolTipText, "TEXT"), (role.PlaceholderText, "MUTED")):
+        result.setColor(name, QColor(pal[key]))
+    result.setColor(role.Highlight, QColor(button_accent(accent)))
+    result.setColor(role.HighlightedText, QColor("#FFFFFF"))
+    for name in (role.WindowText, role.Text, role.ButtonText):
+        result.setColor(QPalette.ColorGroup.Disabled, name, QColor(pal["DISABLED"]))
+    return result
+
+
+@lru_cache(maxsize=4)
 def _render_qss(accent: str, theme: str) -> str:
+    """Готовий QSS. Кеш потрібен, щоб перемикання теми не читало й не писало файлів."""
     qss = QSS_PATH.read_text(encoding="utf-8")
     soft = QColor(accent)
     tokens = {f"@{k}@": v for k, v in PALETTES[theme].items()}
     tokens.update({
         "@ACCENT@": accent,
+        "@ACCENT_BTN@": button_accent(accent),
         "@ACCENT_HOVER@": _shade(accent, 1.12),
         "@ACCENT_PRESSED@": _shade(accent, 0.85),
         "@ACCENT_SOFT@": f"rgba({soft.red()},{soft.green()},{soft.blue()},{0x2E if theme == 'dark' else 0x1F})",
@@ -156,16 +193,43 @@ def _render_qss(accent: str, theme: str) -> str:
 
 
 def apply_theme(app: QApplication, accent: str | None = None, default_theme: str = DEFAULT_THEME) -> None:
-    """Застосовує тему. За замовчуванням — світла. Збережений вибір користувача має пріоритет."""
+    """Застосовує тему. Збережений вибір користувача має пріоритет над default_theme (config.json)."""
     accent = accent if accent and QColor(accent).isValid() else DEFAULT_ACCENT
-    # Збережений вибір → default (light)
-    theme = _load_pref() or DEFAULT_THEME
+    if default_theme not in THEMES:
+        default_theme = DEFAULT_THEME
+    theme = _load_pref() or default_theme
     _state.update(app=app, accent=accent, theme=theme)
     _load_fonts(app)
     if not QSS_PATH.is_file():
         logger.warning("Файл стилів не знайдено: %s", QSS_PATH)
         return
-    app.setStyleSheet(_render_qss(accent, theme))
+    if app.style().name().lower() not in ("", "fusion"):
+        app.setStyle("Fusion")  # однаковий вигляд скрізь; рідний стиль Windows довше оновлює віджети
+    _apply(app, accent, theme)
+
+
+def attach(window: QWidget) -> None:
+    """Підключає вікно без батьківського віджета до теми. Дочірні вікна успадковують стиль самі.
+
+    QSS ставимо на вікна, а не на QApplication: інакше Qt повторює оновлення для кожного рівня
+    вкладеності й тема змінюється в кілька разів довше.
+    """
+    window.setProperty(ATTACHED, True)
+    if _state["app"] is not None and QSS_PATH.is_file():
+        window.setStyleSheet(_render_qss(_state["accent"], _state["theme"]))
+
+
+def _apply(app: QApplication, accent: str, theme: str) -> None:
+    app.setPalette(_palette(accent, theme))
+    qss = _render_qss(accent, theme)
+    for window in app.topLevelWidgets():
+        if window.property(ATTACHED):
+            window.setStyleSheet(qss)
+
+
+def color(name: str) -> str:
+    """Колір поточної палітри за назвою токена."""
+    return PALETTES[_state["theme"]][name]
 
 
 def set_theme(theme: str, persist: bool = True) -> None:
@@ -176,7 +240,7 @@ def set_theme(theme: str, persist: bool = True) -> None:
         return
     focused = app.focusWidget()
     _state["theme"] = theme
-    app.setStyleSheet(_render_qss(_state["accent"], theme))
+    _apply(app, _state["accent"], theme)
     if focused is not None:
         focused.setFocus()
     if persist:
@@ -197,7 +261,12 @@ def logo_pixmap(name: str, size: int) -> QPixmap:
     pm = QPixmap(str(path))
     if pm.isNull():
         return pm
-    return pm.scaled(size, size, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+    # З урахуванням масштабу екрана Windows, інакше тонкі лінії логотипа розмиті
+    ratio = _state["app"].devicePixelRatio() if _state["app"] else 1.0
+    side = round(size * ratio)
+    pm = pm.scaled(side, side, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+    pm.setDevicePixelRatio(ratio)
+    return pm
 
 
 def repolish(widget: QWidget) -> None:
@@ -211,17 +280,26 @@ def _status_color(kind: str) -> QColor:
     return QColor(pal.get(kind, pal["muted"]))
 
 
-def status_item(text: str, kind: str = "muted") -> QTableWidgetItem:
-    item = QTableWidgetItem(f"● {text}")
-    item.setForeground(QBrush(_status_color(kind)))
-    font = item.font()
-    font.setWeight(QFont.Weight.DemiBold)
-    item.setFont(font)
-    return item
+class SortItem(QTableWidgetItem):
+    """Клітинка, що сортується за числом чи датою, а не за текстом."""
+
+    def __init__(self, text: str = "", key=None) -> None:
+        super().__init__(text)
+        self.key = text.casefold() if key is None else key
+
+    def __lt__(self, other) -> bool:
+        try:
+            return self.key < other.key
+        except (AttributeError, TypeError):
+            return super().__lt__(other)
 
 
-def colored_item(text: str, kind: str, bold: bool = True) -> QTableWidgetItem:
-    item = QTableWidgetItem(text)
+def status_item(text: str, kind: str = "muted") -> SortItem:
+    return colored_item(f"● {text}", kind)
+
+
+def colored_item(text: str, kind: str, bold: bool = True, key=None) -> SortItem:
+    item = SortItem(text, key)
     item.setForeground(QBrush(_status_color(kind)))
     if bold:
         font = item.font()

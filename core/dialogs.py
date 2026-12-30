@@ -13,7 +13,6 @@ from typing import Callable
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QPixmap
-from core.theme_switch import ThemePillSwitch
 from core import ui_theme
 from PyQt6.QtWidgets import (
     QDialog,
@@ -54,10 +53,6 @@ def _inherit_on_top(dlg: QDialog, parent: QWidget | None) -> None:
 
 class ThemedDialog(QDialog):
     """Базовий діалог: [іконка] заголовок / підзаголовок → тіло → роздільник → кнопки."""
-    
-    def _on_theme_changed(self, theme: str) -> None:
-        bg = "#131A26" if theme == "dark" else "#FFFFFF"
-        self.setStyleSheet(f"QDialog {{ background-color: {bg}; }}")
 
     def __init__(
         self,
@@ -80,23 +75,13 @@ class ThemedDialog(QDialog):
             self.setMaximumWidth(max_width)
         self.setWindowFlag(Qt.WindowType.WindowContextHelpButtonHint, False)
         _inherit_on_top(self, parent)
+        if parent is None:
+            ui_theme.attach(self)
         self.clicked_key: object | None = None
 
         root = QVBoxLayout(self)
         root.setContentsMargins(28, 24, 28, 20)
         root.setSpacing(16)
-
-        # Перемикач теми
-        theme_row = QHBoxLayout()
-        theme_row.addStretch()
-        is_dark = ui_theme.current_theme() == "dark"
-        switch = ThemePillSwitch(width=56, height=28, is_dark=is_dark)
-        switch.toggled.connect(lambda dark: ui_theme.set_theme("dark" if dark else "light"))
-        theme_row.addWidget(switch)
-        root.addLayout(theme_row)
-        
-        # Оновлювати фон діалогу при зміні теми
-        ui_theme.bus.changed.connect(self._on_theme_changed)
 
         # --- шапка
         icon_widget: QLabel | None = None
@@ -233,7 +218,8 @@ class Msg:
     )
 
     @staticmethod
-    def _exec(parent, kind, title, text, buttons, default, labels) -> "QMessageBox.StandardButton":
+    def _exec(parent, kind, title, text, buttons, default, labels, primary=None) -> "QMessageBox.StandardButton":
+        """primary — яку кнопку виділити. Без нього виділено кнопку згоди, з ним решта згод позначені як небезпечні."""
         dlg = ThemedDialog(parent, title, kind=kind, min_width=420, max_width=600)
         dlg.add_text(text)
         chosen: list = []
@@ -249,7 +235,8 @@ class Msg:
             dlg.add_button(
                 label,
                 accept=is_accept,
-                primary=is_accept,
+                primary=(std == primary) if primary is not None else is_accept,
+                danger=primary is not None and is_accept,
                 key=std,
                 default=is_default,
                 callback=(lambda s=std, a=is_accept: (chosen.append(s), dlg.accept() if a else dlg.reject())),
@@ -287,8 +274,8 @@ class Msg:
         return Msg._exec(parent, "critical", title, text, buttons, default, Msg._labels(None, None, ok_text, None))
 
     @staticmethod
-    def question(parent, title, text, buttons=SB.Yes | SB.No, default=SB.NoButton, *, yes_text=None, no_text=None):
-        return Msg._exec(parent, "question", title, text, buttons, default, Msg._labels(yes_text, no_text, None, None))
+    def question(parent, title, text, buttons=SB.Yes | SB.No, default=SB.NoButton, *, yes_text=None, no_text=None, primary=None):
+        return Msg._exec(parent, "question", title, text, buttons, default, Msg._labels(yes_text, no_text, None, None), primary)
 
     @staticmethod
     def choice(parent, title: str, text: str, choices: list[str], cancel_text: str = "Скасувати") -> int:

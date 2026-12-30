@@ -8,8 +8,8 @@ import logging
 import sys
 from pathlib import Path
 
-from PyQt6.QtCore import Qt, QSize
-from PyQt6.QtGui import QFontDatabase, QFont, QPixmap, QIcon
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import (
     QPushButton, QStackedWidget, QApplication, QDialog,
     QHBoxLayout, QLabel, QLineEdit, QMainWindow, QVBoxLayout, QWidget, QSizePolicy,
@@ -23,7 +23,7 @@ from core.build_info import BUILD
 from core.config_loader import load_config
 from core.dialogs import Msg, ThemedDialog
 from core import ui_theme
-from core.ui_kit import ThemedLogo, field
+from core.ui_kit import PasswordEye, ThemedLogo, field
 from core.theme_switch import ThemePillSwitch
 from core.ui_theme import ASSETS, apply_theme, logo_pixmap
 from core.db import get_db
@@ -31,9 +31,9 @@ from core.admin_auth import is_password_set, set_password, verify_password
 from admin.tests_tab import TestsTab
 from admin.students_tab import StudentsTab
 from admin.results_tab import ResultsTab
+from admin.settings_tab import SettingsTab
 
 # Логування у файл + консоль
-import os
 log_dir = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).parent.parent
 log_file = log_dir / "quizforge.log"
 logging.basicConfig(
@@ -61,28 +61,20 @@ class PasswordDialog(ThemedDialog):
         self.pass_edit.setEchoMode(QLineEdit.EchoMode.Password)
         self.pass_edit.setPlaceholderText("Пароль")
         self.pass_edit.returnPressed.connect(self._validate)
-        self._pw_visible = False
-        eye = self.pass_edit.addAction(self.style().standardIcon(self.style().StandardPixmap.SP_TitleBarNormalButton), QLineEdit.ActionPosition.TrailingPosition)
-        eye.triggered.connect(self._toggle_pw)
+        PasswordEye(self.pass_edit)
         self.body.addWidget(field("Пароль", self.pass_edit))
         self.pass2_edit = None
         if setup:
             self.pass2_edit = QLineEdit()
             self.pass2_edit.setEchoMode(QLineEdit.EchoMode.Password)
             self.pass2_edit.setPlaceholderText("Повторіть")
+            PasswordEye(self.pass2_edit)
             self.body.addWidget(field("Підтвердження", self.pass2_edit))
         self.error = self.make_error_label()
         self.body.addWidget(self.error)
         self.add_button("Скасувати")
         self.add_button("Зберегти" if setup else "Увійти", primary=True, default=True, callback=self._validate)
         self.pass_edit.setFocus()
-
-    def _toggle_pw(self):
-        self._pw_visible = not self._pw_visible
-        mode = QLineEdit.EchoMode.Normal if self._pw_visible else QLineEdit.EchoMode.Password
-        self.pass_edit.setEchoMode(mode)
-        if self.pass2_edit:
-            self.pass2_edit.setEchoMode(mode)
 
     def _fail(self, text):
         self.error.setText(text)
@@ -108,12 +100,9 @@ class PasswordDialog(ThemedDialog):
 
 
 class MainWindow(QMainWindow):
-    def _on_theme_changed(self, theme: str) -> None:
-        bg = "#0B0F17" if theme == "dark" else "#F4F6FA"
-        self.setStyleSheet(f"QMainWindow {{ background-color: {bg}; }}")
-
     def __init__(self, db, config, org_name="SecureTest"):
         super().__init__()
+        ui_theme.attach(self)
         self.db = db
         self.config = config
         self.setWindowTitle("QuizForge — Адміністрування" + (f", збірка {BUILD}" if BUILD else ""))
@@ -123,10 +112,6 @@ class MainWindow(QMainWindow):
 
         central = QWidget()
         self.setCentralWidget(central)
-        
-        # Оновлювати фон при зміні теми
-        from core.ui_theme import bus
-        bus.changed.connect(self._on_theme_changed)
         root = QVBoxLayout(central)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
@@ -149,7 +134,10 @@ class MainWindow(QMainWindow):
         self.btn_tests = QPushButton("Тести")
         self.btn_users = QPushButton("Користувачі")
         self.btn_results = QPushButton("Результати")
-        for b in (self.btn_tests, self.btn_users, self.btn_results):
+        self.btn_settings = QPushButton("Налаштування")
+        self._nav = (self.btn_tests, self.btn_users, self.btn_results, self.btn_settings)
+        for index, b in enumerate(self._nav):
+            b.clicked.connect(lambda _=False, i=index: self._switch(i))
             b.setObjectName("navTab")
             b.setCheckable(True)
             b.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -170,44 +158,30 @@ class MainWindow(QMainWindow):
         self.stack.addWidget(self.tests_tab)
         self.stack.addWidget(self.students_tab)
         self.stack.addWidget(self.results_tab)
+        self.settings_tab = SettingsTab(config)
+        self.stack.addWidget(self.settings_tab)
         root.addWidget(self.stack, 1)
 
-        self.btn_tests.clicked.connect(lambda: self._switch(0))
-        self.btn_users.clicked.connect(lambda: self._switch(1))
-        self.btn_results.clicked.connect(lambda: self._switch(2))
         self._switch(0)
 
     def _switch(self, index):
         self.stack.setCurrentIndex(index)
-        self.btn_tests.setChecked(index == 0)
-        self.btn_users.setChecked(index == 1)
-        self.btn_results.setChecked(index == 2)
+        for i, b in enumerate(self._nav):
+            b.setChecked(i == index)
         if index == 1:
             self.students_tab.reload()
         elif index == 2:
             self.results_tab.reload()
 
+    def closeEvent(self, event):
+        if self.tests_tab.confirm_leave() and self.settings_tab.confirm_leave():
+            event.accept()
+        else:
+            event.ignore()
+
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        width = self.width()
-        
-        if width < 600:
-            font_size = 12
-            margin = 8
-            spacing = 4
-        elif width < 900:
-            font_size = 13
-            margin = 12
-            spacing = 6
-        else:
-            font_size = 14
-            margin = 16
-            spacing = 8
-        
-        font = self.font()
-        font.setPointSize(font_size)
-        self.setFont(font)
-        
+        margin, spacing = (8, 4) if self.width() < 600 else (12, 6) if self.width() < 900 else (16, 8)
         self._topbar_layout.setContentsMargins(margin, 8, margin, 8)
         self._topbar_layout.setSpacing(spacing)
 
