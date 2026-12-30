@@ -11,14 +11,14 @@ from datetime import datetime, timedelta
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QAbstractItemView, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
-    QPushButton, QStackedWidget, QTableWidget, QVBoxLayout, QWidget,
+    QStackedWidget, QTableWidget, QVBoxLayout, QWidget,
 )
 
 from admin.attempt_view import STATUS_UA, AttemptView, fmt_dt, fmt_seconds, parse_dt, verdict
 from core import ui_theme
 from core.dialogs import Msg
 from core.report_builder import build_report, send_report
-from core.ui_kit import AdaptiveLabel, button_row
+from core.ui_kit import button_row, icon_button
 from core.ui_theme import SortItem, colored_item, status_item
 
 logger = logging.getLogger(__name__)
@@ -50,7 +50,8 @@ class ResultsTab(QWidget):
         ui_theme.bus.changed.connect(self._on_theme_changed)
 
     def _on_theme_changed(self, _theme):
-        self._fill_table()
+        if self.isVisible():  # приховану вкладку заповнить reload() під час переходу
+            self._fill_table()
 
     def _build_ui(self):
         outer = QVBoxLayout(self)
@@ -63,7 +64,7 @@ class ResultsTab(QWidget):
         root.setContentsMargins(16, 16, 16, 16)
         root.setSpacing(12)
 
-        title = AdaptiveLabel("Результати", max_font=22, min_font=14)
+        title = QLabel("Результати")
         title.setObjectName("titleLabel")
         root.addWidget(title)
 
@@ -107,17 +108,11 @@ class ResultsTab(QWidget):
         self.table.itemSelectionChanged.connect(self._sync_buttons)
         root.addWidget(self.table, stretch=1)
 
-        self.btn_details = QPushButton("Переглянути спробу")
-        self.btn_details.setObjectName("primaryButton")
-        self.btn_details.clicked.connect(self._show_details)
-        self.btn_pdf = QPushButton("Відкрити PDF")
-        self.btn_pdf.clicked.connect(lambda: self._open_pdf())
-        self.btn_resend = QPushButton("Надіслати звіт")
-        self.btn_resend.clicked.connect(lambda: self._resend())
-        self.btn_export = QPushButton("Експорт у Excel")
-        self.btn_export.clicked.connect(self._export_excel)
-        self.btn_refresh = QPushButton("Оновити")
-        self.btn_refresh.clicked.connect(self.reload)
+        self.btn_details = icon_button("eye", "Переглянути спробу", self._show_details, "primary")
+        self.btn_pdf = icon_button("document-text", "Відкрити PDF", self._open_pdf)
+        self.btn_resend = icon_button("paper-airplane", "Надіслати звіт", self._resend)
+        self.btn_export = icon_button("arrow-down-tray", "Експорт у Excel", self._export_excel)
+        self.btn_refresh = icon_button("arrow-path", "Оновити", self.reload)
         root.addWidget(button_row(self.btn_details, self.btn_pdf, self.btn_resend, self.btn_export, self.btn_refresh))
 
         self.stats = QLabel("")

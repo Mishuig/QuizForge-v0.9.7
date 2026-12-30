@@ -11,14 +11,14 @@ from PyQt6.QtCore import QObject, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import (
     QApplication, QCheckBox, QColorDialog, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit,
-    QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget,
+    QScrollArea, QSpinBox, QVBoxLayout, QWidget,
 )
 
 from core import ui_theme
 from core.config_loader import save_config
 from core.dialogs import Msg
 from core.mailer import send_test_message
-from core.ui_kit import AdaptiveLabel, field
+from core.ui_kit import PasswordEye, field, icon_button
 
 logger = logging.getLogger(__name__)
 
@@ -93,15 +93,13 @@ class SettingsTab(QWidget):
         root.setContentsMargins(16, 16, 16, 16)
         root.setSpacing(12)
         top = QHBoxLayout()
-        title = AdaptiveLabel("Налаштування", max_font=22, min_font=14)
+        title = QLabel("Налаштування")
         title.setObjectName("titleLabel")
         top.addWidget(title, 1)
         self.saved_label = QLabel()
         self.saved_label.setObjectName("hintLabel")
         top.addWidget(self.saved_label)
-        self.btn_save = QPushButton("Зберегти")
-        self.btn_save.setObjectName("primaryButton")
-        self.btn_save.clicked.connect(lambda: self.save())
+        self.btn_save = icon_button("check", "Зберегти налаштування", self.save, "primary")
         top.addWidget(self.btn_save)
         root.addLayout(top)
         root.addWidget(self._hint(
@@ -137,6 +135,7 @@ class SettingsTab(QWidget):
         self.username = QLineEdit()
         self.password = QLineEdit()
         self.password.setEchoMode(QLineEdit.EchoMode.Password)
+        PasswordEye(self.password)
         lay.addLayout(self._row((field("Логін", self.username), 1), (field("Пароль", self.password), 1)))
         lay.addWidget(self._hint("Для Gmail потрібен пароль застосунку, а не звичайний пароль від пошти."))
         self.from_address = QLineEdit()
@@ -152,8 +151,7 @@ class SettingsTab(QWidget):
 
         self.test_to = QLineEdit()
         self.test_to.setPlaceholderText("Куди надіслати пробний лист")
-        self.btn_test = QPushButton("Надіслати пробний лист")
-        self.btn_test.clicked.connect(lambda: self._send_test())
+        self.btn_test = icon_button("paper-airplane", "Надіслати пробний лист", self._send_test)
         lay.addLayout(self._row((self.test_to, 1), (self.btn_test, 0)))
         self.test_result = self._hint("")
         self.test_result.hide()
@@ -186,10 +184,11 @@ class SettingsTab(QWidget):
         lay.addWidget(field("Назва в листах і звітах", self.org_name))
         self.accent = QLineEdit()
         self.accent.setMaxLength(7)
-        pick = QPushButton("Вибрати колір")
-        pick.clicked.connect(lambda: self._pick_accent())
-        lay.addWidget(field("Основний колір", self.accent))
-        lay.addLayout(self._row((pick, 0), (QWidget(), 1)))
+        pick = icon_button("swatch", "Вибрати колір", self._pick_accent)
+        row = QWidget()
+        row.setLayout(self._row((self.accent, 1), (pick, 0)))
+        row.layout().setContentsMargins(0, 0, 0, 0)
+        lay.addWidget(field("Основний колір", row))
         return card
 
     # ---------- дані

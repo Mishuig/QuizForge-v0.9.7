@@ -1,18 +1,14 @@
 /* QuizForge — дизайн-система. Гнучкі розміри + захист від накладання */
 
 /* ---------- База ---------- */
-QWidget {
-    font-family: "Inter", "Segoe UI Variable", "Segoe UI", "Noto Sans", sans-serif;
-    font-size: 14px;
-    background: transparent;
-    color: @TEXT@;
-}
+/* Загальний шрифт і колір тексту задають QFont і QPalette у core/ui_theme.py. Правило для всіх
+   QWidget змушувало Qt перераховувати кожен віджет і майже вдвічі сповільнювало зміну теми. */
 /* Екран тесту — непрозорий фон */
 QWidget#quizScreen {
     background-color: @BG@;
 }
 QMainWindow, QDialog { background-color: @BG@; }
-QScrollArea { border: none; background: transparent; }
+QScrollArea, QScrollArea > QWidget > QWidget { border: none; background: transparent; }
 QToolTip {
     background-color: @BTN@;
     color: @TEXT@;
@@ -175,24 +171,21 @@ QPushButton#iconBtn {
     background: transparent;
     border: 1px solid transparent;
     border-radius: 8px;
-    padding: 6px;
-    min-width: 32px;
-    min-height: 32px;
-    max-width: 40px;
-    max-height: 40px;
+    padding: 0;
+    min-width: 38px;
+    max-width: 38px;
+    min-height: 38px;
+    max-height: 38px;
 }
-QPushButton#iconBtn:hover {
-    background-color: @BTN_HOVER@;
-    border-color: @BORDER@;
-}
-QPushButton#iconBtn[danger="true"]:hover {
-    background-color: @ERR_HOVER@;
-    border-color: @ERR_ACCENT@;
-}
-QPushButton#iconBtn[accent="true"]:hover {
-    background-color: @ACCENT_SOFT@;
-    border-color: @ACCENT@;
-}
+QPushButton#iconBtn[small="true"] { min-width: 30px; max-width: 30px; min-height: 30px; max-height: 30px; }
+QPushButton#iconBtn:hover { background-color: @BTN_HOVER@; border-color: @BORDER2@; }
+QPushButton#iconBtn:pressed { background-color: @SELECT@; }
+QPushButton#iconBtn:focus { border-color: @ACCENT@; }
+QPushButton#iconBtn:disabled { background: transparent; border-color: transparent; }
+QPushButton#iconBtn[kind="danger"]:hover { background-color: @ERR_HOVER@; border-color: @ERR_ACCENT@; }
+QPushButton#iconBtn[kind="primary"] { background-color: @ACCENT_BTN@; border-color: @ACCENT_BTN@; }
+QPushButton#iconBtn[kind="primary"]:hover { border-color: @STRONG@; }
+QPushButton#iconBtn[kind="primary"]:disabled { background-color: @BG@; border-color: @BORDER@; }
 
 /* ---------- Таблиці (гнучкі) ---------- */
 QTableWidget, QTableView {
@@ -341,9 +334,8 @@ QRadioButton::indicator:hover { image: url(@ICONS@/radio-off-hover.svg); }
 QRadioButton::indicator:checked { image: url(@ICONS@/radio-on.svg); }
 
 /* ---------- Спліттер ---------- */
-QSplitter::handle { background: @BORDER@; }
-QSplitter::handle:horizontal { width: 2px; }
-QSplitter::handle:vertical { height: 2px; }
+/* Лише проміжок між картками. Тягнути його можна, лінії немає */
+QSplitter::handle { background: transparent; }
 
 /* ---------- Екран тесту ---------- */
 QWidget#screenCover { background-color: @BG@; }
@@ -427,7 +419,7 @@ QLabel#thumb { background-color: @BG@; border: 1px solid @BORDER@; border-radius
 QFrame#listRow { border: none; border-top: 1px solid @BORDER@; }
 
 /* ---------- Вхід ---------- */
-QLabel#stepLabel { font-size: 13px; color: @MUTED@; padding: 6px 2px; border-bottom: 3px solid @BORDER@; }
+QLabel#stepLabel { font-size: 13px; color: @MUTED@; padding: 6px 2px; background: transparent; border-bottom: 3px solid @BORDER@; }
 QLabel#stepLabel[state="done"] { color: @TEXT2@; border-bottom-color: @OK_DOT@; }
 QLabel#stepLabel[state="current"] { color: @STRONG@; font-weight: 600; border-bottom-color: @ACCENT@; }
 QLineEdit#codeInput { font-size: 28px; font-weight: 600; letter-spacing: 8px; }

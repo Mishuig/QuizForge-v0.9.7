@@ -23,7 +23,7 @@ from core.build_info import BUILD
 from core.config_loader import load_config
 from core.dialogs import Msg, ThemedDialog
 from core import ui_theme
-from core.ui_kit import ThemedLogo, field
+from core.ui_kit import PasswordEye, ThemedLogo, field
 from core.theme_switch import ThemePillSwitch
 from core.ui_theme import ASSETS, apply_theme, logo_pixmap
 from core.db import get_db
@@ -61,28 +61,20 @@ class PasswordDialog(ThemedDialog):
         self.pass_edit.setEchoMode(QLineEdit.EchoMode.Password)
         self.pass_edit.setPlaceholderText("Пароль")
         self.pass_edit.returnPressed.connect(self._validate)
-        self._pw_visible = False
-        eye = self.pass_edit.addAction(self.style().standardIcon(self.style().StandardPixmap.SP_TitleBarNormalButton), QLineEdit.ActionPosition.TrailingPosition)
-        eye.triggered.connect(self._toggle_pw)
+        PasswordEye(self.pass_edit)
         self.body.addWidget(field("Пароль", self.pass_edit))
         self.pass2_edit = None
         if setup:
             self.pass2_edit = QLineEdit()
             self.pass2_edit.setEchoMode(QLineEdit.EchoMode.Password)
             self.pass2_edit.setPlaceholderText("Повторіть")
+            PasswordEye(self.pass2_edit)
             self.body.addWidget(field("Підтвердження", self.pass2_edit))
         self.error = self.make_error_label()
         self.body.addWidget(self.error)
         self.add_button("Скасувати")
         self.add_button("Зберегти" if setup else "Увійти", primary=True, default=True, callback=self._validate)
         self.pass_edit.setFocus()
-
-    def _toggle_pw(self):
-        self._pw_visible = not self._pw_visible
-        mode = QLineEdit.EchoMode.Normal if self._pw_visible else QLineEdit.EchoMode.Password
-        self.pass_edit.setEchoMode(mode)
-        if self.pass2_edit:
-            self.pass2_edit.setEchoMode(mode)
 
     def _fail(self, text):
         self.error.setText(text)
@@ -110,6 +102,7 @@ class PasswordDialog(ThemedDialog):
 class MainWindow(QMainWindow):
     def __init__(self, db, config, org_name="SecureTest"):
         super().__init__()
+        ui_theme.attach(self)
         self.db = db
         self.config = config
         self.setWindowTitle("QuizForge — Адміністрування" + (f", збірка {BUILD}" if BUILD else ""))
@@ -188,25 +181,7 @@ class MainWindow(QMainWindow):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        width = self.width()
-        
-        if width < 600:
-            font_size = 12
-            margin = 8
-            spacing = 4
-        elif width < 900:
-            font_size = 13
-            margin = 12
-            spacing = 6
-        else:
-            font_size = 14
-            margin = 16
-            spacing = 8
-        
-        font = self.font()
-        font.setPointSize(font_size)
-        self.setFont(font)
-        
+        margin, spacing = (8, 4) if self.width() < 600 else (12, 6) if self.width() < 900 else (16, 8)
         self._topbar_layout.setContentsMargins(margin, 8, margin, 8)
         self._topbar_layout.setSpacing(spacing)
 

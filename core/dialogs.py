@@ -75,6 +75,8 @@ class ThemedDialog(QDialog):
             self.setMaximumWidth(max_width)
         self.setWindowFlag(Qt.WindowType.WindowContextHelpButtonHint, False)
         _inherit_on_top(self, parent)
+        if parent is None:
+            ui_theme.attach(self)
         self.clicked_key: object | None = None
 
         root = QVBoxLayout(self)

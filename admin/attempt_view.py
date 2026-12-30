@@ -10,10 +10,11 @@ from pathlib import Path
 from PyQt6.QtCore import QPointF, QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QPainter, QPixmap, QPixmapCache
 from PyQt6.QtWidgets import (
-    QCheckBox, QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea, QToolTip,
+    QCheckBox, QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QScrollArea, QToolTip,
     QVBoxLayout, QWidget,
 )
 
+from core.ui_kit import icon_button
 from core import ui_theme
 
 logger = logging.getLogger(__name__)
@@ -281,8 +282,7 @@ class AttemptView(QWidget):
 
         head = QHBoxLayout()
         head.setSpacing(10)
-        btn_back = QPushButton("← Результати")
-        btn_back.clicked.connect(self.back)
+        btn_back = icon_button("arrow-left", "Усі результати", self.back.emit)
         head.addWidget(btn_back, alignment=Qt.AlignmentFlag.AlignTop)
         names = QVBoxLayout()
         names.setSpacing(2)
@@ -290,10 +290,10 @@ class AttemptView(QWidget):
         names.addWidget(_label(f"{a['title']}. Спроба {a['number']}, {fmt_dt(a['start_time'])}. {a['email']}",
                                "subtitleLabel"))
         head.addLayout(names, 1)
-        for text, signal in (("Відкрити PDF", self.open_pdf), ("Надіслати звіт", self.resend),
-                             ("Дозволити ще спробу", self.allow_retry)):
-            btn = QPushButton(text)
-            btn.clicked.connect(lambda _=False, s=signal: s.emit(attempt_id))
+        for icon_name, text, signal in (("document-text", "Відкрити PDF", self.open_pdf),
+                                        ("paper-airplane", "Надіслати звіт", self.resend),
+                                        ("arrow-path-rounded-square", "Дозволити ще спробу", self.allow_retry)):
+            btn = icon_button(icon_name, text, lambda s=signal: s.emit(attempt_id))
             head.addWidget(btn, alignment=Qt.AlignmentFlag.AlignTop)
         root.addLayout(head)
 

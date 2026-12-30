@@ -26,6 +26,7 @@ if str(ROOT) not in sys.path:
 from core.build_info import BUILD
 from core.config_loader import load_config
 from core.dialogs import Msg
+from core import ui_theme
 from core.ui_theme import ASSETS, apply_theme
 from core.db import get_db
 from core.otp import OtpService
@@ -65,6 +66,7 @@ def _utc_now_iso() -> str:
 class ClientWindow(QMainWindow):
     def __init__(self, db, config: dict, org_name: str) -> None:
         super().__init__()
+        ui_theme.attach(self)
         self.db = db
         self.config = config
         self.org_name = org_name

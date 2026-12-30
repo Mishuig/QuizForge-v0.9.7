@@ -29,7 +29,6 @@ def themed(monkeypatch):
     monkeypatch.setattr(ui_theme, "_load_pref", lambda: None)
     ui_theme.apply_theme(app, "#00a9e0", "light")
     yield
-    app.setStyleSheet("")
 
 
 def _seed(db, option="Варіант"):
@@ -280,6 +279,7 @@ def test_disabled_primary_button_looks_disabled(themed):
     btn = QPushButton("Далі")
     btn.setObjectName("primaryButton")
     btn.resize(140, 46)
+    ui_theme.attach(btn)
     active = btn.grab().toImage()
     btn.setEnabled(False)
     assert btn.grab().toImage() != active
@@ -294,7 +294,7 @@ def test_button_accent_is_readable(accent):
 
 
 def test_selected_list_item_uses_theme_text_color(themed):
-    qss = app.styleSheet()
+    qss = ui_theme._render_qss("#00a9e0", "light")
     rule = qss.split("QListWidget::item:selected {")[1].split("}")[0]
     assert f"color: {ui_theme.PALETTES['light']['TEXT']}" in rule
 

@@ -462,6 +462,8 @@ class Lockdown:
         from PyQt6.QtCore import Qt
         from PyQt6.QtWidgets import QWidget
 
+        from core import ui_theme
+
         _, others = self._screens()
         layout = [s.geometry().getRect() for s in others]
         if layout == self._covered_layout:
@@ -470,6 +472,7 @@ class Lockdown:
         for rect in layout:
             cover = QWidget()
             cover.setObjectName("screenCover")  # колір — у styles.qss
+            ui_theme.attach(cover)
             cover.setWindowFlags(
                 Qt.WindowType.Tool
                 | Qt.WindowType.FramelessWindowHint

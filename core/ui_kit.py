@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
-from PyQt6.QtCore import Qt, QSize, QTimer, QPoint, QRect
+from PyQt6.QtCore import QObject, Qt, QSize, QTimer, QPoint, QRect
 from PyQt6.QtGui import QFontMetrics, QFont, QIcon
 from PyQt6.QtWidgets import (
-    QFrame, QPushButton, QGridLayout, QHBoxLayout, QLabel, QSizePolicy,
+    QFrame, QLineEdit, QPushButton, QGridLayout, QHBoxLayout, QLabel, QSizePolicy,
     QVBoxLayout, QWidget, QToolTip, QLayout,
 )
 
 from core import ui_theme
 from core.theme_switch import ThemePillSwitch
+from core.icons import icon
 from core.ui_theme import logo_pixmap, ASSETS
+
+TOOLTIP_DELAY_MS = 300
 
 
 class AdaptiveLabel(QLabel):
@@ -208,10 +211,10 @@ def brand_row(logo: str = "logo-client.png", size: int = 40, centered: bool = Tr
     row.setSpacing(12)
     if centered:
         row.addStretch(1)
-    icon = ThemedLogo(logo, size)
+    logo_label = ThemedLogo(logo, size)
     name = QLabel("QuizForge")
     name.setObjectName("logoLabel")
-    row.addWidget(icon)
+    row.addWidget(logo_label)
     row.addWidget(name)
     row.addStretch(1)
     return w
@@ -271,38 +274,38 @@ def align_center(label: QLabel) -> QLabel:
     return label
 
 
-class DelayedTooltipButton(QPushButton):
-    """Кнопка з підказкою з затримкою без блимання."""
+class IconButton(QPushButton):
+    """Кнопка-іконка з підказкою, що з'являється під кнопкою і не блимає."""
 
-    def __init__(self, tooltip: str, delay_ms: int = 500, parent=None):
+    COLORS = {"": "TEXT2", "primary": None, "danger": "ERR_FG"}
+
+    def __init__(self, icon_name: str, tooltip: str, kind: str = "", size: int = 22, parent=None):
         super().__init__(parent)
         self._tooltip_text = tooltip
-        self._delay_ms = delay_ms
+        self._icon_name, self._kind, self._size = icon_name, kind, size
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.timeout.connect(self._show_tooltip)
         self._showing = False
-        self._icon_name = ""
-        self._icon_color: str | None = None
-
-    def set_themed_icon(self, icon_name: str, color: str | None) -> None:
-        """Іконка qtawesome. Без color колір береться з теми й оновлюється разом із нею."""
-        self._icon_name = icon_name
-        self._icon_color = color
+        self.setObjectName("iconBtn")
+        self.setProperty("kind", kind)
+        self.setAccessibleName(tooltip)
+        self.setIconSize(QSize(size, size))
+        self.setProperty("small", size < 20)  # розмір кнопки задано в styles.qss
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
         self._refresh_icon()
-        if color is None:
-            # Метод віджета, а не функція: Qt сам відʼєднає його після видалення кнопки
-            ui_theme.bus.changed.connect(self._refresh_icon)
+        # Метод віджета, а не функція: Qt сам відʼєднає його після видалення кнопки
+        ui_theme.bus.changed.connect(self._refresh_icon)
 
     def _refresh_icon(self, *_args) -> None:
-        import qtawesome as qta
-        color = self._icon_color or ("#1E293B" if ui_theme.current_theme() == "light" else "#E6EDF7")
-        self.setIcon(qta.icon(self._icon_name, color=color))
+        token = self.COLORS[self._kind]
+        self.setIcon(icon(self._icon_name, ui_theme.color(token) if token else "#FFFFFF",
+                          ui_theme.color("DISABLED"), self._size))
 
     def enterEvent(self, event):
         super().enterEvent(event)
         if not self._showing:
-            self._timer.start(self._delay_ms)
+            self._timer.start(TOOLTIP_DELAY_MS)
 
     def leaveEvent(self, event):
         super().leaveEvent(event)
@@ -325,29 +328,31 @@ class DelayedTooltipButton(QPushButton):
             self._showing = True
 
 
-def icon_button(
-    icon_name: str,
-    tooltip: str,
-    color: str | None = None,
-    size: int = 20,
-    danger: bool = False,
-    accent: bool = False,
-    delay_ms: int = 500,
-) -> QPushButton:
-    """Іконка-кнопка з підказкою з затримкою. Колір адаптується до теми."""
-    btn = DelayedTooltipButton(tooltip, delay_ms)
-    try:
-        btn.set_themed_icon(icon_name, "#EF4444" if danger and not color else "#3B82F6" if accent and not color else color)
-    except Exception:
-        btn.setText(tooltip[:2])
-    btn.setObjectName("iconBtn")
-    btn.setIconSize(QSize(size, size))
-    btn.setFixedSize(size + 16, size + 16)
-    btn.setCursor(Qt.CursorShape.PointingHandCursor)
-    btn.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-    btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-    if danger:
-        btn.setProperty("danger", True)
-    if accent:
-        btn.setProperty("accent", True)
+def icon_button(icon_name: str, tooltip: str, handler=None, kind: str = "", size: int = 22) -> IconButton:
+    """kind: "" звичайна, "primary" головна дія, "danger" видалення."""
+    btn = IconButton(icon_name, tooltip, kind, size)
+    if handler:
+        btn.clicked.connect(lambda: handler())
     return btn
+
+
+class PasswordEye(QObject):
+    """Око в полі пароля: показує й ховає введене."""
+
+    def __init__(self, edit: QLineEdit):
+        super().__init__(edit)
+        self._edit = edit
+        self.action = edit.addAction(QIcon(), QLineEdit.ActionPosition.TrailingPosition)
+        self.action.triggered.connect(self._toggle)
+        ui_theme.bus.changed.connect(self._refresh)
+        self._refresh()
+
+    def _toggle(self) -> None:
+        hidden = self._edit.echoMode() == QLineEdit.EchoMode.Password
+        self._edit.setEchoMode(QLineEdit.EchoMode.Normal if hidden else QLineEdit.EchoMode.Password)
+        self._refresh()
+
+    def _refresh(self, *_args) -> None:
+        hidden = self._edit.echoMode() == QLineEdit.EchoMode.Password
+        self.action.setIcon(icon("eye" if hidden else "eye-slash", ui_theme.color("MUTED"), ui_theme.color("DISABLED")))
+        self.action.setToolTip("Показати пароль" if hidden else "Сховати пароль")

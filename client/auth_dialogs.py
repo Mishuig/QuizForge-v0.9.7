@@ -83,6 +83,7 @@ class LoginWindow(QDialog):
 
     def __init__(self, db, otp, config: dict[str, Any], parent: QWidget | None = None) -> None:
         super().__init__(parent)
+        ui_theme.attach(self)
         self.db, self.otp, self.config = db, otp, config
         self.email = ""
         self.student: dict | None = None
@@ -370,6 +371,7 @@ class FinishedDialog(QDialog):
 
     def __init__(self, db, config: dict[str, Any], attempt_id: int, timed_out: bool = False, parent=None) -> None:
         super().__init__(parent)
+        ui_theme.attach(self)
         self.db, self.attempt_id = db, attempt_id
         self.setWindowTitle("QuizForge — Тест завершено")
         attempt = db.fetchone("SELECT * FROM attempts WHERE id = ?", (attempt_id,))

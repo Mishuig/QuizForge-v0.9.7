@@ -38,12 +38,17 @@ class ThemePillSwitch(QWidget):
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
+            # Спершу показуємо новий стан, потім перефарбовуємо програму: інакше клік здається непоміченим
             self._is_dark = not self._is_dark
+            self._knob_x = self._target()
+            self.repaint()
             self.toggled.emit(self._is_dark)
-            self._timer.start(12)
+
+    def _target(self) -> float:
+        return float(self.width() - self._radius) if self._is_dark else float(self._radius)
 
     def _animate(self):
-        target = float(self.width() - self._radius) if self._is_dark else float(self._radius)
+        target = self._target()
         diff = target - self._knob_x
         if abs(diff) < 0.5:
             self._knob_x = target

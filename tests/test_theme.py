@@ -67,11 +67,9 @@ def theme(monkeypatch):
     from core import ui_theme
     monkeypatch.setattr(ui_theme, "_load_pref", lambda: None)
     monkeypatch.setattr(ui_theme, "_save_pref", lambda t: None)
-    before = app.styleSheet()
     ui_theme.apply_theme(app, None, "light")
     yield ui_theme
     ui_theme.apply_theme(app, None, "light")
-    app.setStyleSheet(before)
 
 
 def test_config_theme_is_used(theme):
@@ -100,13 +98,58 @@ def test_icon_button_follows_theme_until_deleted(theme, monkeypatch):
     from PyQt6.QtTest import QTest
     from core import ui_kit
     calls = []
-    original = ui_kit.DelayedTooltipButton._refresh_icon
-    monkeypatch.setattr(ui_kit.DelayedTooltipButton, "_refresh_icon",
+    original = ui_kit.IconButton._refresh_icon
+    monkeypatch.setattr(ui_kit.IconButton, "_refresh_icon",
                         lambda self, *a: (calls.append(self._icon_name), original(self, *a)))
-    button = ui_kit.icon_button("fa5s.trash", "x")
+    button = ui_kit.icon_button("trash", "x")
     theme.set_theme("dark")
-    assert calls == ["fa5s.trash"] * 2  # створення і зміна теми
+    assert calls == ["trash"] * 2  # створення і зміна теми
     button.deleteLater()
     QTest.qWait(50)
     theme.set_theme("light")
     assert len(calls) == 2
+
+
+def test_attached_window_and_its_dialogs_follow_theme(theme):
+    from PyQt6.QtWidgets import QMainWindow
+    from core.dialogs import ThemedDialog
+
+    window = QMainWindow()
+    theme.attach(window)
+    window.show()
+    dialog = ThemedDialog(window, "Дочірній")
+    dialog.show()
+    for name in ("dark", "light"):
+        theme.set_theme(name)
+        app.processEvents()
+        for widget in (window, dialog):
+            assert widget.grab().toImage().pixelColor(3, 3).name().upper() == theme.PALETTES[name]["BG"]
+    dialog.close()
+    window.close()
+
+
+def test_every_used_icon_exists():
+    """Назва іконки в коді має відповідати файлу, інакше кнопка буде порожня."""
+    import re
+    from core.icons import ICON_DIR
+    from core.ui_theme import ROOT
+
+    names = set()
+    for folder in ("admin", "core", "client"):
+        for path in (ROOT / folder).glob("*.py"):
+            names |= set(re.findall(r'icon_button\(\s*"([\w-]+)"', path.read_text(encoding="utf-8")))
+    assert len(names) > 10
+    assert not [n for n in names | {"eye", "eye-slash"} if not (ICON_DIR / f"{n}.svg").is_file()]
+
+
+def test_password_eye():
+    from PyQt6.QtWidgets import QLineEdit
+    from core.ui_kit import PasswordEye
+
+    edit = QLineEdit()
+    edit.setEchoMode(QLineEdit.EchoMode.Password)
+    eye = PasswordEye(edit)
+    eye.action.trigger()
+    assert edit.echoMode() == QLineEdit.EchoMode.Normal and eye.action.toolTip() == "Сховати пароль"
+    eye.action.trigger()
+    assert edit.echoMode() == QLineEdit.EchoMode.Password

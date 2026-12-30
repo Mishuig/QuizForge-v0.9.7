@@ -11,11 +11,11 @@ from pathlib import Path
 from PyQt6.QtCore import QItemSelection, QItemSelectionModel, Qt
 from PyQt6.QtWidgets import (
     QAbstractItemView, QComboBox, QDialog, QFileDialog, QGridLayout, QHBoxLayout, QHeaderView, QLabel,
-    QLineEdit, QPushButton, QSpinBox, QTableWidget, QVBoxLayout, QWidget,
+    QLineEdit, QSpinBox, QTableWidget, QVBoxLayout, QWidget,
 )
 
 from core import ui_theme
-from core.ui_kit import field, button_row, AdaptiveLabel
+from core.ui_kit import field, button_row, icon_button
 from core.dialogs import Msg, ThemedDialog
 from core.ui_theme import SortItem, status_item
 
@@ -164,14 +164,15 @@ class StudentsTab(QWidget):
         ui_theme.bus.changed.connect(self._on_theme_changed)
 
     def _on_theme_changed(self, _theme):
-        self._apply_filter()
+        if self.isVisible():  # приховану вкладку заповнить reload() під час переходу
+            self._apply_filter()
 
     def _build_ui(self):
         root = QVBoxLayout(self)
         root.setContentsMargins(16, 16, 16, 16)
         root.setSpacing(12)
         
-        title = AdaptiveLabel("Користувачі", max_font=22, min_font=14)
+        title = QLabel("Користувачі")
         title.setObjectName("titleLabel")
         root.addWidget(title)
 
@@ -210,19 +211,13 @@ class StudentsTab(QWidget):
         self.table.itemSelectionChanged.connect(self._sync_buttons)
         root.addWidget(self.table, stretch=1)
 
-        def button(text, handler, name=""):
-            btn = QPushButton(text)
-            btn.setObjectName(name)
-            btn.clicked.connect(lambda: handler())
-            return btn
-
-        self.btn_add = button("Додати", self._add_student, "primaryButton")
-        self.btn_import = button("Імпорт з файлу", self._import_file)
-        self.btn_edit = button("Редагувати", self._edit_student)
-        self.btn_assign = button("Призначити тест", self._assign_test)
-        self.btn_group = button("Змінити групу", self._assign_group)
-        self.btn_retry = button("Дозволити ще спробу", self._allow_retry)
-        self.btn_delete = button("Видалити", self._delete_student, "dangerButton")
+        self.btn_add = icon_button("user-plus", "Додати користувача", self._add_student, "primary")
+        self.btn_import = icon_button("arrow-up-tray", "Імпорт з Excel або CSV", self._import_file)
+        self.btn_edit = icon_button("pencil-square", "Редагувати", self._edit_student)
+        self.btn_assign = icon_button("clipboard-document-check", "Призначити тест", self._assign_test)
+        self.btn_group = icon_button("user-group", "Змінити групу", self._assign_group)
+        self.btn_retry = icon_button("arrow-path-rounded-square", "Дозволити ще спробу", self._allow_retry)
+        self.btn_delete = icon_button("trash", "Видалити", self._delete_student, "danger")
         root.addWidget(button_row(self.btn_add, self.btn_import, self.btn_edit, self.btn_assign,
                                   self.btn_group, self.btn_retry, self.btn_delete))
 

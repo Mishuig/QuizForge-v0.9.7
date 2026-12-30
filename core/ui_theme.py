@@ -12,10 +12,11 @@ import json
 import logging
 import sys
 import tempfile
+from functools import lru_cache
 from pathlib import Path
 
 from PyQt6.QtCore import QObject, Qt, pyqtSignal
-from PyQt6.QtGui import QBrush, QColor, QFont, QFontDatabase, QPixmap
+from PyQt6.QtGui import QBrush, QColor, QFont, QFontDatabase, QPalette, QPixmap
 from PyQt6.QtWidgets import QApplication, QTableWidgetItem, QWidget
 
 logger = logging.getLogger(__name__)
@@ -25,6 +26,8 @@ ASSETS = ROOT / "assets"
 QSS_PATH = ROOT / "client" / "ui" / "styles.qss"
 DEFAULT_ACCENT = "#3b82f6"
 DEFAULT_THEME = "light"
+BASE_FONT_PX = 14
+ATTACHED = "quizforgeTheme"  # позначка вікон, які оновлює set_theme()
 THEMES = ("dark", "light")
 
 PALETTES: dict[str, dict[str, str]] = {
@@ -117,8 +120,9 @@ def _load_fonts(app: QApplication) -> None:
         if fid != -1 and not family:
             fams = QFontDatabase.applicationFontFamilies(fid)
             family = fams[0] if fams else None
-    if family:
-        app.setFont(QFont(family, 10))
+    font = QFont(family or "Segoe UI")
+    font.setPixelSize(BASE_FONT_PX)
+    app.setFont(font)
 
 
 def _write_icons(accent: str, theme: str) -> str:
@@ -154,7 +158,24 @@ def _write_icons(accent: str, theme: str) -> str:
     return folder.as_posix()
 
 
+def _palette(accent: str, theme: str) -> QPalette:
+    """Кольори за замовчуванням для всього, що не описано в QSS."""
+    pal, result = PALETTES[theme], QPalette()
+    role = QPalette.ColorRole
+    for name, key in ((role.Window, "BG"), (role.WindowText, "TEXT"), (role.Base, "INPUT"), (role.AlternateBase, "SURFACE"),
+                      (role.Text, "TEXT"), (role.Button, "BTN"), (role.ButtonText, "TEXT"), (role.BrightText, "STRONG"),
+                      (role.ToolTipBase, "BTN"), (role.ToolTipText, "TEXT"), (role.PlaceholderText, "MUTED")):
+        result.setColor(name, QColor(pal[key]))
+    result.setColor(role.Highlight, QColor(button_accent(accent)))
+    result.setColor(role.HighlightedText, QColor("#FFFFFF"))
+    for name in (role.WindowText, role.Text, role.ButtonText):
+        result.setColor(QPalette.ColorGroup.Disabled, name, QColor(pal["DISABLED"]))
+    return result
+
+
+@lru_cache(maxsize=4)
 def _render_qss(accent: str, theme: str) -> str:
+    """Готовий QSS. Кеш потрібен, щоб перемикання теми не читало й не писало файлів."""
     qss = QSS_PATH.read_text(encoding="utf-8")
     soft = QColor(accent)
     tokens = {f"@{k}@": v for k, v in PALETTES[theme].items()}
@@ -182,7 +203,33 @@ def apply_theme(app: QApplication, accent: str | None = None, default_theme: str
     if not QSS_PATH.is_file():
         logger.warning("Файл стилів не знайдено: %s", QSS_PATH)
         return
-    app.setStyleSheet(_render_qss(accent, theme))
+    if app.style().name().lower() not in ("", "fusion"):
+        app.setStyle("Fusion")  # однаковий вигляд скрізь; рідний стиль Windows довше оновлює віджети
+    _apply(app, accent, theme)
+
+
+def attach(window: QWidget) -> None:
+    """Підключає вікно без батьківського віджета до теми. Дочірні вікна успадковують стиль самі.
+
+    QSS ставимо на вікна, а не на QApplication: інакше Qt повторює оновлення для кожного рівня
+    вкладеності й тема змінюється в кілька разів довше.
+    """
+    window.setProperty(ATTACHED, True)
+    if _state["app"] is not None and QSS_PATH.is_file():
+        window.setStyleSheet(_render_qss(_state["accent"], _state["theme"]))
+
+
+def _apply(app: QApplication, accent: str, theme: str) -> None:
+    app.setPalette(_palette(accent, theme))
+    qss = _render_qss(accent, theme)
+    for window in app.topLevelWidgets():
+        if window.property(ATTACHED):
+            window.setStyleSheet(qss)
+
+
+def color(name: str) -> str:
+    """Колір поточної палітри за назвою токена."""
+    return PALETTES[_state["theme"]][name]
 
 
 def set_theme(theme: str, persist: bool = True) -> None:
@@ -193,7 +240,7 @@ def set_theme(theme: str, persist: bool = True) -> None:
         return
     focused = app.focusWidget()
     _state["theme"] = theme
-    app.setStyleSheet(_render_qss(_state["accent"], theme))
+    _apply(app, _state["accent"], theme)
     if focused is not None:
         focused.setFocus()
     if persist:
