@@ -16,7 +16,7 @@ from core.config_loader import get_db_path, load_config
 
 logger = logging.getLogger(__name__)
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 # Таймаут очікування блокування (секунди) — важливо для мережевої папки
 BUSY_TIMEOUT_MS = 30_000
@@ -100,6 +100,8 @@ class Database:
 
         if current < 2:
             self._migrate_to_v2()
+        if current < 3:
+            self._migrate_to_v3()
 
     def _migrate_to_v2(self) -> None:
         """Додає статус спроби 'aborted'.
@@ -141,6 +143,19 @@ class Database:
             conn.close()
         logger.info("Схему БД оновлено до версії 2, копія до оновлення: %s", backup_path)
 
+    def _migrate_to_v3(self) -> None:
+        """Заборона повернення до питань у тесті та група користувача."""
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            for table, column, ddl in (
+                ("tests", "no_return", "INTEGER NOT NULL DEFAULT 0"),
+                ("students", "group_name", "TEXT NOT NULL DEFAULT ''"),
+            ):
+                if column not in {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}:
+                    conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
+            conn.execute("UPDATE schema_version SET version = 3")
+        logger.info("Схему БД оновлено до версії 3")
+
     def _create_schema(self, conn: sqlite3.Connection) -> None:
         """Створює всі таблиці поточної версії."""
         conn.executescript(
@@ -153,6 +168,7 @@ class Database:
                 shuffle_questions INTEGER NOT NULL DEFAULT 0,
                 shuffle_options INTEGER NOT NULL DEFAULT 0,
                 pass_percent REAL,
+                no_return INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL
             );
 
@@ -161,7 +177,8 @@ class Database:
                 full_name TEXT NOT NULL,
                 email TEXT NOT NULL UNIQUE COLLATE NOCASE,
                 test_id INTEGER REFERENCES tests(id) ON DELETE SET NULL,
-                attempts_allowed INTEGER NOT NULL DEFAULT 1
+                attempts_allowed INTEGER NOT NULL DEFAULT 1,
+                group_name TEXT NOT NULL DEFAULT ''
             );
 
             CREATE TABLE IF NOT EXISTS questions (

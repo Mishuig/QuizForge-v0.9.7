@@ -83,7 +83,16 @@ jobs:
           cp -r assets fonts "$NAME/"
           7z a "$NAME.zip" "$NAME"
 
-      # Реліз лише з main: ручний запуск на іншій гілці тільки перевіряє, що збірка проходить
+      # Ручний запуск на іншій гілці: архів для перевірки до злиття, без релізу
+      - name: Upload test build
+        if: github.ref != 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: QuizForge-test-${{ github.run_number }}
+          path: QuizForge-build-${{ github.run_number }}/
+          retention-days: 14
+
+      # Реліз лише з main
       - name: Publish release
         if: github.ref == 'refs/heads/main'
         shell: bash

@@ -12,6 +12,25 @@ from PyQt6.QtCore import QObject, QTimer
 logger = logging.getLogger(__name__)
 
 
+def find_blacklisted(blacklist: list[str]) -> list[str]:
+    """Запущені процеси, у назві яких є щось із чорного списку."""
+    wanted = [b.lower() for b in blacklist if b]
+    if not wanted:
+        return []
+    try:
+        import psutil
+    except ImportError:
+        logger.warning("psutil не встановлено — перевірка процесів недоступна")
+        return []
+    found = set()
+    for proc in psutil.process_iter(["name"]):
+        name = (proc.info.get("name") or "").lower()
+        # «AnyDesk.exe» у списку має знаходити і «anydesk»
+        if name and any(b in name or b.removesuffix(".exe") == name for b in wanted):
+            found.add(name)
+    return sorted(found)
+
+
 class ProcessMonitor(QObject):
     """
     Кожні interval_sec перевіряє чорний список процесів.
@@ -45,35 +64,11 @@ class ProcessMonitor(QObject):
 
     def _check(self) -> None:
         try:
-            import psutil
-        except ImportError:
-            logger.warning("psutil не встановлено — моніторинг процесів недоступний")
-            self._timer.stop()
-            return
-
-        try:
-            names = set()
-            for proc in psutil.process_iter(["name"]):
-                try:
-                    name = (proc.info.get("name") or "").lower()
-                    if name:
-                        names.add(name)
-                except (psutil.NoSuchProcess, psutil.AccessDenied):
-                    continue
-
-            for bl in self.blacklist:
-                bl_lower = bl.lower()
-                # Порівняння з і без .exe
-                matches = [
-                    n for n in names
-                    if n == bl_lower or n == bl_lower + ".exe" or bl_lower in n
-                ]
-                for m in matches:
-                    key = m
-                    if key not in self._seen:
-                        self._seen.add(key)
-                        logger.warning("Виявлено процес з чорного списку: %s", m)
-                        self.on_violation(m)
+            for name in find_blacklisted(self.blacklist):
+                if name not in self._seen:
+                    self._seen.add(name)
+                    logger.warning("Виявлено процес з чорного списку: %s", name)
+                    self.on_violation(name)
         except Exception:
             logger.exception("Помилка перевірки процесів")
 

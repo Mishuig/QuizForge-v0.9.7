@@ -120,7 +120,7 @@ class FlowLayout(QLayout):
 
         for item in self._items:
             wid = item.widget()
-            if not wid or not wid.isVisible():
+            if not wid or wid.isHidden():  # isVisible() хибне, доки не показано саму вкладку
                 continue
             space_x = self._spacing
             space_y = self._spacing
@@ -209,7 +209,7 @@ def brand_row(logo: str = "logo-client.png", size: int = 40, centered: bool = Tr
     if centered:
         row.addStretch(1)
     icon = ThemedLogo(logo, size)
-    name = AdaptiveLabel("QuizForge", max_font=16, min_font=10)
+    name = QLabel("QuizForge")
     name.setObjectName("logoLabel")
     row.addWidget(icon)
     row.addWidget(name)

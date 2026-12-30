@@ -8,7 +8,7 @@ from PyQt6.QtWidgets import QApplication
 
 from admin import tests_tab
 from client import quiz_ui
-from core.db import Database
+from core.db import SCHEMA_VERSION, Database
 from core.otp import OtpDenied, OtpService
 from core.scoring import score_attempt
 
@@ -51,7 +51,7 @@ def quiz(db, monkeypatch):
 def test_abort_after_violation(db, quiz, monkeypatch):
     """Раніше тут падав CHECK constraint і програма аварійно закривалася."""
     monkeypatch.setattr(quiz_ui.Msg, "question", staticmethod(lambda *a, **k: quiz_ui.Msg.StandardButton.Yes))
-    quiz.handle_blocked_key("Alt+Tab")
+    quiz.handle_blocked_key("Alt+F4")
     assert quiz.finished_calls == [1]
     assert db.fetchone("SELECT status FROM attempts")["status"] == "aborted"
     assert db.fetchone("SELECT COUNT(*) FROM reports")[0] == 1
@@ -80,7 +80,7 @@ def test_violations_do_not_stack_dialogs(db, quiz, monkeypatch):
 
     monkeypatch.setattr(quiz_ui.Msg, "question", staticmethod(question))
     monkeypatch.setattr(quiz_ui.Msg, "warning", staticmethod(lambda *a, **k: shown.append(1)))
-    quiz.handle_blocked_key("Win")
+    quiz.handle_blocked_key("Alt+F4")
     assert shown == [1]
     assert db.fetchone("SELECT COUNT(*) FROM violations")[0] == 3
 
@@ -88,7 +88,7 @@ def test_violations_do_not_stack_dialogs(db, quiz, monkeypatch):
 def test_font_size_survives_next_question(quiz):
     quiz._font_increase()
     quiz._next()
-    assert "17px" in quiz.question_label.styleSheet()
+    assert "25px" in quiz.question_label.styleSheet()
 
 
 def test_migration_keeps_data(tmp_path):
@@ -112,7 +112,7 @@ def test_migration_keeps_data(tmp_path):
 
     db = Database(path)
     db.update("attempts", {"status": "aborted"}, "id = ?", (attempt_id,))
-    assert db.fetchone("SELECT version FROM schema_version")[0] == 2
+    assert db.fetchone("SELECT version FROM schema_version")[0] == SCHEMA_VERSION
     assert db.fetchone("SELECT selected FROM answers")[0] == "Київ"
     assert db.fetchone("SELECT COUNT(*) FROM violations")[0] == 1
     assert db.fetchall("PRAGMA foreign_key_check") == []
@@ -129,11 +129,11 @@ def test_open_question_editor(db, monkeypatch):
     tab = tests_tab.TestsTab(db)
     tab.tests_list.setCurrentRow(0)
     tab.questions_list.setCurrentRow(0)
-    tab._save_question()
+    tab._save_all()
     assert len(warnings) == 1  # без допустимої відповіді не зберігається
 
     tab.open_answers_edit.setText("Київ; Kyiv")
-    tab._save_question()
+    tab._save_all()
     tab.questions_list.setCurrentRow(0)
     assert tab.open_answers_edit.text() == "Київ; Kyiv"
     db.insert("answers", {"attempt_id": attempt_id, "question_id": question_id, "selected": "київ"})

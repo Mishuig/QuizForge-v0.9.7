@@ -96,6 +96,20 @@ def _shade(hex_color: str, factor: float) -> str:
     return c.lighter(int(factor * 100)).name() if factor >= 1 else c.darker(int(100 / max(factor, 0.01))).name()
 
 
+def _luminance(color: QColor) -> float:
+    def linear(v: float) -> float:
+        return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+    return 0.2126 * linear(color.redF()) + 0.7152 * linear(color.greenF()) + 0.0722 * linear(color.blueF())
+
+
+def button_accent(accent: str) -> str:
+    """Акцент, затемнений настільки, щоб білий текст на кнопці читався (контраст від 4.5)."""
+    color = QColor(accent)
+    while 1.05 / (_luminance(color) + 0.05) < 4.5:
+        color = QColor(color.darker(104).name())  # округлення до hex може зменшити контраст
+    return color.name()
+
+
 def _load_fonts(app: QApplication) -> None:
     family = None
     for path in sorted((ROOT / "fonts").glob("Inter*.[ot]tf")):
@@ -110,6 +124,7 @@ def _load_fonts(app: QApplication) -> None:
 def _write_icons(accent: str, theme: str) -> str:
     pal = PALETTES[theme]
     acc = QColor(accent).name()
+    btn = button_accent(accent)
     ring, bg, chevron = pal["RING"], pal["INPUT"], pal["MUTED"]
     icons = {
         "radio-off": f'<circle cx="10" cy="10" r="8" fill="{bg}" stroke="{ring}" stroke-width="2"/>',
@@ -117,7 +132,7 @@ def _write_icons(accent: str, theme: str) -> str:
         "radio-on": f'<circle cx="10" cy="10" r="8" fill="{bg}" stroke="{acc}" stroke-width="2"/><circle cx="10" cy="10" r="4.5" fill="{acc}"/>',
         "check-off": f'<rect x="1" y="1" width="18" height="18" rx="5" fill="{bg}" stroke="{ring}" stroke-width="2"/>',
         "check-off-hover": f'<rect x="1" y="1" width="18" height="18" rx="5" fill="{bg}" stroke="{acc}" stroke-width="2"/>',
-        "check-on": f'<rect x="1" y="1" width="18" height="18" rx="5" fill="{acc}" stroke="{acc}" stroke-width="2"/>'
+        "check-on": f'<rect x="1" y="1" width="18" height="18" rx="5" fill="{btn}" stroke="{btn}" stroke-width="2"/>'
                     '<path d="M5.5 10.5l3 3 6-6.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
     }
     folder = Path(tempfile.gettempdir()) / f"quizforge-ui-{theme}-{acc.lstrip('#')}"
@@ -145,6 +160,7 @@ def _render_qss(accent: str, theme: str) -> str:
     tokens = {f"@{k}@": v for k, v in PALETTES[theme].items()}
     tokens.update({
         "@ACCENT@": accent,
+        "@ACCENT_BTN@": button_accent(accent),
         "@ACCENT_HOVER@": _shade(accent, 1.12),
         "@ACCENT_PRESSED@": _shade(accent, 0.85),
         "@ACCENT_SOFT@": f"rgba({soft.red()},{soft.green()},{soft.blue()},{0x2E if theme == 'dark' else 0x1F})",
@@ -212,17 +228,26 @@ def _status_color(kind: str) -> QColor:
     return QColor(pal.get(kind, pal["muted"]))
 
 
-def status_item(text: str, kind: str = "muted") -> QTableWidgetItem:
-    item = QTableWidgetItem(f"● {text}")
-    item.setForeground(QBrush(_status_color(kind)))
-    font = item.font()
-    font.setWeight(QFont.Weight.DemiBold)
-    item.setFont(font)
-    return item
+class SortItem(QTableWidgetItem):
+    """Клітинка, що сортується за числом чи датою, а не за текстом."""
+
+    def __init__(self, text: str = "", key=None) -> None:
+        super().__init__(text)
+        self.key = text.casefold() if key is None else key
+
+    def __lt__(self, other) -> bool:
+        try:
+            return self.key < other.key
+        except (AttributeError, TypeError):
+            return super().__lt__(other)
 
 
-def colored_item(text: str, kind: str, bold: bool = True) -> QTableWidgetItem:
-    item = QTableWidgetItem(text)
+def status_item(text: str, kind: str = "muted") -> SortItem:
+    return colored_item(f"● {text}", kind)
+
+
+def colored_item(text: str, kind: str, bold: bool = True, key=None) -> SortItem:
+    item = SortItem(text, key)
     item.setForeground(QBrush(_status_color(kind)))
     if bold:
         font = item.font()

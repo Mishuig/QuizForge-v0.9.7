@@ -8,8 +8,8 @@ import logging
 import sys
 from pathlib import Path
 
-from PyQt6.QtCore import Qt, QSize
-from PyQt6.QtGui import QFontDatabase, QFont, QPixmap, QIcon
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import (
     QPushButton, QStackedWidget, QApplication, QDialog,
     QHBoxLayout, QLabel, QLineEdit, QMainWindow, QVBoxLayout, QWidget, QSizePolicy,
@@ -31,9 +31,9 @@ from core.admin_auth import is_password_set, set_password, verify_password
 from admin.tests_tab import TestsTab
 from admin.students_tab import StudentsTab
 from admin.results_tab import ResultsTab
+from admin.settings_tab import SettingsTab
 
 # Логування у файл + консоль
-import os
 log_dir = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).parent.parent
 log_file = log_dir / "quizforge.log"
 logging.basicConfig(
@@ -141,7 +141,10 @@ class MainWindow(QMainWindow):
         self.btn_tests = QPushButton("Тести")
         self.btn_users = QPushButton("Користувачі")
         self.btn_results = QPushButton("Результати")
-        for b in (self.btn_tests, self.btn_users, self.btn_results):
+        self.btn_settings = QPushButton("Налаштування")
+        self._nav = (self.btn_tests, self.btn_users, self.btn_results, self.btn_settings)
+        for index, b in enumerate(self._nav):
+            b.clicked.connect(lambda _=False, i=index: self._switch(i))
             b.setObjectName("navTab")
             b.setCheckable(True)
             b.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -162,25 +165,23 @@ class MainWindow(QMainWindow):
         self.stack.addWidget(self.tests_tab)
         self.stack.addWidget(self.students_tab)
         self.stack.addWidget(self.results_tab)
+        self.settings_tab = SettingsTab(config)
+        self.stack.addWidget(self.settings_tab)
         root.addWidget(self.stack, 1)
 
-        self.btn_tests.clicked.connect(lambda: self._switch(0))
-        self.btn_users.clicked.connect(lambda: self._switch(1))
-        self.btn_results.clicked.connect(lambda: self._switch(2))
         self._switch(0)
 
     def _switch(self, index):
         self.stack.setCurrentIndex(index)
-        self.btn_tests.setChecked(index == 0)
-        self.btn_users.setChecked(index == 1)
-        self.btn_results.setChecked(index == 2)
+        for i, b in enumerate(self._nav):
+            b.setChecked(i == index)
         if index == 1:
             self.students_tab.reload()
         elif index == 2:
             self.results_tab.reload()
 
     def closeEvent(self, event):
-        if self.tests_tab.confirm_leave():
+        if self.tests_tab.confirm_leave() and self.settings_tab.confirm_leave():
             event.accept()
         else:
             event.ignore()

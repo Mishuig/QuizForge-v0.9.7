@@ -7,11 +7,12 @@ from __future__ import annotations
 import logging
 import random
 import sys
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
 from PyQt6.QtCore import Qt, QObject, pyqtSignal, QEvent, QTimer
-from PyQt6.QtGui import QIcon, QFontDatabase, QFont, QShortcut, QKeySequence
+from PyQt6.QtGui import QIcon, QShortcut, QKeySequence
 from PyQt6.QtWidgets import (
     QApplication,
     QMainWindow,
@@ -28,8 +29,8 @@ from core.dialogs import Msg
 from core.ui_theme import ASSETS, apply_theme
 from core.db import get_db
 from core.otp import OtpService
-from client.auth_dialogs import CodeDialog, ConsentDialog, EmailDialog, FinishedDialog
-from client.quiz_ui import FinishedScreen, QuizScreen
+from client.auth_dialogs import FinishedDialog, LoginWindow
+from client.quiz_ui import QuizScreen
 from client.lockdown import Lockdown, restore_after_crash
 
 logging.basicConfig(
@@ -80,13 +81,10 @@ class ClientWindow(QMainWindow):
         self.stack = QStackedWidget()
         self.setCentralWidget(self.stack)
 
-        self._email: str = ""
         self._student: dict | None = None
         self._attempt_id: int | None = None
         self._lockdown: Lockdown | None = None
         self._quiz: QuizScreen | None = None
-
-        self._show_email_screen()
 
     def _clear_stack(self) -> None:
         while self.stack.count():
@@ -94,61 +92,32 @@ class ClientWindow(QMainWindow):
             self.stack.removeWidget(w)
             w.deleteLater()
 
-    def _set_card_mode(self, card_mode: bool) -> None:
-        """Картка = вікно під розмір. Тест = fullscreen."""
-        from core import ui_theme
-        is_dark = ui_theme.current_theme() == "dark"
-        bg = "#0B0F17" if is_dark else "#F4F6FA"
-        
-        if card_mode:
-            self.setWindowFlags(Qt.WindowType.FramelessWindowHint)
-            self.setFixedSize(480, 640)  # Точно під картку
-            self.setStyleSheet(f"QMainWindow {{ background-color: {bg}; }}")
-            screen = self.screen().geometry()
-            self.move((screen.width() - 480) // 2, (screen.height() - 640) // 2)
-        else:
-            self.setWindowFlags(Qt.WindowType.Window)
-            self.setMinimumSize(720, 520)
-            self.setMaximumSize(16777215, 16777215)
-            self.setStyleSheet("")
-            self.showFullScreen()
-        self.show()
-
-    def _show_email_screen(self) -> None:
+    def show_login(self) -> None:
         self.hide()
-        dlg = EmailDialog(self.otp, self.config)
+        dlg = LoginWindow(self.db, self.otp, self.config)
         if dlg.exec() == dlg.DialogCode.Accepted:
-            self._on_code_sent(dlg.email, dlg.student)
+            self._student = dlg.student
+            self._start_test(dlg.student, dlg.test)
         else:
-            self.close()
+            self._quit()
 
-    def _on_code_sent(self, email: str, student: dict) -> None:
-        self._email = email
-        self._student = student
-        dlg = CodeDialog(self.otp, self.config, email, student)
-        result = dlg.exec()
-        if result == dlg.DialogCode.Accepted:
-            self._on_login_success(dlg.student)
-        elif result == 2:
-            self.close()
-        else:
-            self._show_email_screen()
-
-    def _on_login_success(self, student: dict) -> None:
-        self._student = student
-        test = self.db.fetchone("SELECT * FROM tests WHERE id = ?", (student["test_id"],))
-        if not test:
-            Msg.critical(self, "Помилка", "Тест не знайдено. Зверніться до адміністратора.")
-            self._show_email_screen()
-            return
-        test = dict(test)
-        dlg = ConsentDialog(student, test["title"])
-        if dlg.exec() == dlg.DialogCode.Accepted:
-            self._start_test(student, test)
-        else:
-            self._show_email_screen()
+    def _quit(self) -> None:
+        self.close()
+        QApplication.quit()
 
     def _start_test(self, student: dict, test: dict) -> None:
+        questions = [
+            dict(r)
+            for r in self.db.fetchall(
+                "SELECT * FROM questions WHERE test_id = ? ORDER BY order_index, id",
+                (test["id"],),
+            )
+        ]
+        if not questions:  # спробу ще не створено, тож вона не витрачається
+            Msg.critical(self, "Помилка", "У тесті немає питань.")
+            self.show_login()
+            return
+
         self.showFullScreen()
         attempt_id = self.db.insert(
             "attempts",
@@ -173,19 +142,6 @@ class ClientWindow(QMainWindow):
             f"attempt_id={attempt_id}, test_id={test['id']}",
         )
 
-        questions = [
-            dict(r)
-            for r in self.db.fetchall(
-                "SELECT * FROM questions WHERE test_id = ? ORDER BY order_index, id",
-                (test["id"],),
-            )
-        ]
-        if not questions:
-            Msg.critical(self, "Помилка", "У тесті немає питань.")
-            self.db.update("attempts", {"status": "blocked"}, "id = ?", (attempt_id,))
-            self._show_email_screen()
-            return
-
         if test.get("shuffle_questions"):
             random.shuffle(questions)
 
@@ -204,7 +160,7 @@ class ClientWindow(QMainWindow):
             logger.exception("Помилка старту тесту")
             Msg.critical(self, "Помилка", f"Не вдалося відкрити тест:\n{exc}")
             self.db.update("attempts", {"status": "blocked"}, "id = ?", (attempt_id,))
-            self._show_email_screen()
+            self.show_login()
             return
         self._quiz = quiz
         self.stack.addWidget(quiz)
@@ -233,32 +189,17 @@ class ClientWindow(QMainWindow):
             except Exception:
                 logger.exception("Deactivate lockdown")
             self._lockdown = None
+        timed_out = self._quiz is not None and self._quiz.timed_out
         self._quiz = None
 
-        score_info = None
-        if self._attempt_id:
-            row = self.db.fetchone(
-                "SELECT score, max_score, percent, passed FROM attempts WHERE id = ?",
-                (self._attempt_id,),
-            )
-            if row:
-                score_info = dict(row)
-            self.db.log_audit(
-                "attempt_completed",
-                (self._student or {}).get("email", ""),
-                f"attempt_id={self._attempt_id}",
-            )
-
+        self.db.log_audit(
+            "attempt_completed",
+            (self._student or {}).get("email", ""),
+            f"attempt_id={self._attempt_id}",
+        )
         self.hide()
-        dlg = FinishedDialog(self.config, score_info=score_info)
-        dlg.exec()
-        self.close()
-        return
-        # Old code below (unused)
-        self._clear_stack()
-        screen = FinishedScreen(self.config, score_info=score_info)
-        self.stack.addWidget(screen)
-        self.stack.setCurrentWidget(screen)
+        FinishedDialog(self.db, self.config, self._attempt_id, timed_out).exec()
+        self._quit()
 
     def _toggle_dev(self) -> None:
         if self._quiz and hasattr(self._quiz, "toggle_dev_mode"):
@@ -336,6 +277,16 @@ class ClientWindow(QMainWindow):
         event.accept()
 
 
+def _retry_reports(db, config: dict) -> None:
+    try:
+        from core.report_builder import process_scheduled_retries, retry_unsent_reports
+        sent = retry_unsent_reports(db, config) + process_scheduled_retries(db, config)
+        if sent:
+            logger.info("Повторно надіслано звітів: %d", sent)
+    except Exception:
+        logger.exception("Повторна відправка звітів")
+
+
 def main() -> int:
     sys.excepthook = _log_unhandled
     restore_after_crash()
@@ -364,20 +315,13 @@ def main() -> int:
         Msg.critical(None, "Помилка БД", str(exc))
         return 1
 
-    try:
-        from core.report_builder import retry_unsent_reports, process_scheduled_retries
-        n = retry_unsent_reports(db, config)
-        n2 = process_scheduled_retries(db, config)
-        if n2:
-            logger.info("Заплановані повтори: %d успішних", n2)
-        if n:
-            logger.info("Повторно надіслано звітів: %s", n)
-    except Exception:
-        logger.exception("retry_unsent_reports")
+    # У фоні: без інтернету повторна відправка звітів триває довго й затримувала б вхід
+    threading.Thread(target=_retry_reports, args=(db, config), daemon=True).start()
 
     window = ClientWindow(db, config, org_name)
-    # Вікно показується тільки при старті тесту
-    # window.show()
+    # Між вікном входу, тестом і підсумком бувають миті без видимих вікон
+    app.setQuitOnLastWindowClosed(False)
+    QTimer.singleShot(0, window.show_login)
     return app.exec()
 
 
