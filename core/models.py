@@ -15,6 +15,7 @@ class AttemptStatus(str, Enum):
     IN_PROGRESS = "in_progress"  # Проходить
     COMPLETED = "completed"      # Завершено
     BLOCKED = "blocked"          # Заблоковано
+    ABORTED = "aborted"          # Завершено користувачем після порушення
 
 
 class QuestionType(str, Enum):
@@ -28,6 +29,7 @@ class ViolationType(str, Enum):
     BLOCKED_KEY = "blocked_key"
     EMERGENCY_CLOSE = "emergency_close"
     BLACKLIST_PROCESS = "blacklist_process"
+    DISPLAY_ADDED = "display_added"
     THRESHOLD_EXCEEDED = "threshold_exceeded"
 
 

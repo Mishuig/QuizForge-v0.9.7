@@ -130,7 +130,7 @@ class QuizScreen(QWidget):
         self.test = test
         self.questions = questions  # already ordered / shuffled
         self.on_finished = on_finished
-        self._font_size = 16  # Дефолт 16, діапазон 12-22
+        self._font_size: int | None = None  # None — авторозмір, після A+/A- 12-22 для всіх питань
         self.partial_credit = bool(config.get("partial_credit", False))
         self.violation_threshold = int(test.get("violation_threshold") or 5)
         self.screenshot_quality = int(config.get("screenshot_quality", 70))
@@ -164,21 +164,19 @@ class QuizScreen(QWidget):
 
     def _font_increase(self):
         """Збільшити шрифт (макс 22)."""
-        self._font_size = min(22, self._font_size + 1)
+        self._font_size = min(22, (self._font_size or 16) + 1)
         self._apply_font_size()
 
     def _font_decrease(self):
         """Зменшити шрифт (мін 12)."""
-        self._font_size = max(12, self._font_size - 1)
+        self._font_size = max(12, (self._font_size or 16) - 1)
         self._apply_font_size()
 
     def _apply_font_size(self):
         """Застосувати розмір шрифту до питання і відповідей."""
-        # Безпечне отримання розміру
-        try:
-            size = max(12, min(22, int(self._font_size)))
-        except (ValueError, TypeError):
-            size = 16  # Дефолт при помилці
+        if self._font_size is None:
+            return
+        size = self._font_size
         style = f"font-size: {size}px; line-height: 1.4;"
         # Питання
         if hasattr(self, "question_label") and self.question_label:
@@ -502,6 +500,7 @@ class QuizScreen(QWidget):
                     self.answers_layout.addWidget(container)
                     self._option_widgets.append(btn)
 
+        self._apply_font_size()
         self.btn_prev.setEnabled(index > 0)
         self.btn_next.setEnabled(index < total - 1)
 
@@ -709,7 +708,8 @@ class QuizScreen(QWidget):
             except Exception:
                 pass
 
-        if silent:
+        # Якщо діалог уже відкрито, порушення лише записується: вікна не накопичуються
+        if silent or self._ignore_focus:
             return
 
         # Попередження замість блокування
@@ -718,6 +718,7 @@ class QuizScreen(QWidget):
             "blocked_key": f"Натиснуто заборонену комбінацію: {details}",
             "blacklist_process": f"Виявлено сторонню програму: {details}",
             "emergency_close": "Спроба аварійного закриття",
+            "display_added": f"Підключено ще один екран: {details}",
         }
         text = labels.get(vtype, f"Зафіксовано порушення: {details or vtype}")
         self._ignore_focus = True
@@ -735,6 +736,8 @@ class QuizScreen(QWidget):
         if self._finished:
             return
         self.record_violation("blocked_key", combo, silent=True)
+        if self._ignore_focus:
+            return
         self._ignore_focus = True
         try:
             reply = Msg.question(
@@ -780,6 +783,13 @@ class QuizScreen(QWidget):
         self._finished = True
         self._tick_timer.stop()
         self._stop_monitors()
+        try:
+            self._store_result(zero_score, user_aborted)
+        finally:
+            # Навіть якщо БД недоступна, блокування екрана треба зняти
+            self.on_finished()
+
+    def _store_result(self, zero_score: bool, user_aborted: bool) -> None:
         self._save_current_answer()
         self._persist_question_time()
 
@@ -832,8 +842,6 @@ class QuizScreen(QWidget):
         if report_path:
             from PyQt6.QtCore import QTimer
             QTimer.singleShot(100, lambda: self._send_report_async(report_path))
-
-        self.on_finished()
 
     def _send_report_async(self, report_path) -> None:
         """Асинхронна відправка звіту (не блокує UI)."""

@@ -97,7 +97,7 @@ class OtpService:
             """
             SELECT COUNT(*) AS cnt FROM attempts
             WHERE student_id = ?
-              AND status IN ('in_progress', 'completed', 'blocked')
+              AND status IN ('in_progress', 'completed', 'blocked', 'aborted')
             """,
             (student["id"],),
         )

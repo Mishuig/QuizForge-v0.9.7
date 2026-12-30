@@ -30,7 +30,7 @@ from core.db import get_db
 from core.otp import OtpService
 from client.auth_dialogs import CodeDialog, ConsentDialog, EmailDialog, FinishedDialog
 from client.quiz_ui import FinishedScreen, QuizScreen
-from client.lockdown import Lockdown
+from client.lockdown import Lockdown, restore_after_crash
 
 logging.basicConfig(
     level=logging.INFO,
@@ -42,6 +42,14 @@ logging.basicConfig(
     ],
 )
 logger = logging.getLogger("client")
+
+
+FOCUS_CHECK_MS = 150
+
+
+def _log_unhandled(exc_type, exc, tb) -> None:
+    """Без власного excepthook PyQt6 аварійно завершує процес на будь-якій помилці в обробнику."""
+    logger.critical("Необроблена помилка", exc_info=(exc_type, exc, tb))
 
 
 class ViolationBridge(QObject):
@@ -68,10 +76,6 @@ class ClientWindow(QMainWindow):
 
         self._dev_shortcut = QShortcut(QKeySequence("Ctrl+Shift+D"), self)
         self._dev_shortcut.activated.connect(self._toggle_dev)
-        
-        # Оновлювати фон при зміні теми
-        from core.ui_theme import bus
-        bus.changed.connect(self._on_theme_changed)
 
         self.stack = QStackedWidget()
         self.setCentralWidget(self.stack)
@@ -89,10 +93,6 @@ class ClientWindow(QMainWindow):
             w = self.stack.widget(0)
             self.stack.removeWidget(w)
             w.deleteLater()
-
-    def _on_theme_changed(self, theme: str) -> None:
-        """Тема оновлюється через QSS, не чіпаємо inline стилі."""
-        pass  # QSS обробляє тему глобально
 
     def _set_card_mode(self, card_mode: bool) -> None:
         """Картка = вікно під розмір. Тест = fullscreen."""
@@ -216,7 +216,7 @@ class ClientWindow(QMainWindow):
                 quiz.handle_blocked_key(details or "невідома")
             else:
                 quiz.record_violation(vtype, details)
-        self._violation_bridge.violated.connect(_route_violation)
+        self._violation_bridge.violated.connect(_route_violation, Qt.ConnectionType.QueuedConnection)
         self._lockdown = Lockdown(
             window=self,
             on_violation=lambda vtype, details: self._violation_bridge.violated.emit(vtype, details),
@@ -272,14 +272,17 @@ class ClientWindow(QMainWindow):
             return
         if event.type() == QEvent.Type.ActivationChange:
             if self._lockdown and self._quiz and not self.isActiveWindow():
-                if getattr(self._quiz, "_ignore_focus", False):
-                    return
-                self._quiz.record_violation("focus_lost", "Втрата фокуса вікна")
-                try:
-                    self.activateWindow()
-                    self.raise_()
-                except Exception:
-                    pass
+                # Фокус на мить зникає і тоді, коли він переходить між власними вікнами
+                QTimer.singleShot(FOCUS_CHECK_MS, self._check_focus)
+
+    def _check_focus(self) -> None:
+        """Порушення лише тоді, коли фокус забрала інша програма."""
+        if not self._lockdown or not self._quiz or self._quiz._ignore_focus:
+            return
+        if QApplication.activeWindow() is not None:
+            return
+        self._lockdown.regain_focus()
+        self._quiz.record_violation("focus_lost", "Втрата фокуса вікна")
 
     def closeEvent(self, event) -> None:
         if self._lockdown:
@@ -334,6 +337,8 @@ class ClientWindow(QMainWindow):
 
 
 def main() -> int:
+    sys.excepthook = _log_unhandled
+    restore_after_crash()
     app = QApplication(sys.argv)
     app.setApplicationName("SecureTest Client")
     app.setOrganizationName("SecureTest")

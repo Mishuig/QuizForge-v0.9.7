@@ -282,6 +282,22 @@ class DelayedTooltipButton(QPushButton):
         self._timer.setSingleShot(True)
         self._timer.timeout.connect(self._show_tooltip)
         self._showing = False
+        self._icon_name = ""
+        self._icon_color: str | None = None
+
+    def set_themed_icon(self, icon_name: str, color: str | None) -> None:
+        """Іконка qtawesome. Без color колір береться з теми й оновлюється разом із нею."""
+        self._icon_name = icon_name
+        self._icon_color = color
+        self._refresh_icon()
+        if color is None:
+            # Метод віджета, а не функція: Qt сам відʼєднає його після видалення кнопки
+            ui_theme.bus.changed.connect(self._refresh_icon)
+
+    def _refresh_icon(self, *_args) -> None:
+        import qtawesome as qta
+        color = self._icon_color or ("#1E293B" if ui_theme.current_theme() == "light" else "#E6EDF7")
+        self.setIcon(qta.icon(self._icon_name, color=color))
 
     def enterEvent(self, event):
         super().enterEvent(event)
@@ -319,35 +335,10 @@ def icon_button(
     delay_ms: int = 500,
 ) -> QPushButton:
     """Іконка-кнопка з підказкою з затримкою. Колір адаптується до теми."""
-    from core import ui_theme
-
-    def _color() -> str:
-        if color:
-            return color
-        if danger:
-            return "#EF4444"
-        if accent:
-            return "#3B82F6"
-        # Контрастний колір залежно від теми
-        return "#1E293B" if ui_theme.current_theme() == "light" else "#E6EDF7"
-
+    btn = DelayedTooltipButton(tooltip, delay_ms)
     try:
-        import qtawesome as qta
-        icon = qta.icon(icon_name, color=_color())
-        btn = DelayedTooltipButton(tooltip, delay_ms)
-        btn.setIcon(icon)
-        btn._icon_name = icon_name
-        btn._icon_size = size
-
-        def _update_icon(*_args):
-            try:
-                btn.setIcon(qta.icon(btn._icon_name, color=_color()))
-            except Exception:
-                pass
-
-        ui_theme.bus.changed.connect(_update_icon)
+        btn.set_themed_icon(icon_name, "#EF4444" if danger and not color else "#3B82F6" if accent and not color else color)
     except Exception:
-        btn = DelayedTooltipButton(tooltip, delay_ms)
         btn.setText(tooltip[:2])
     btn.setObjectName("iconBtn")
     btn.setIconSize(QSize(size, size))

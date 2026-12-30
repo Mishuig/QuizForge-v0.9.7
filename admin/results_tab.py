@@ -15,6 +15,7 @@ from PyQt6.QtWidgets import (
     QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QGridLayout, QFrame,
 )
 
+from core import ui_theme
 from core.db import Database
 from core.dialogs import Msg, ThemedDialog
 from core.ui_kit import icon_button, button_row, AdaptiveLabel
@@ -130,6 +131,11 @@ class ResultsTab(QWidget):
         self.config = config
         self._build_ui()
         self.reload()
+        # Кольори статусів залежать від теми
+        ui_theme.bus.changed.connect(self._on_theme_changed)
+
+    def _on_theme_changed(self, _theme):
+        self._fill_table()
 
     def _build_ui(self):
         root = QVBoxLayout(self)
@@ -177,6 +183,9 @@ class ResultsTab(QWidget):
             WHERE a.status IN ('completed', 'blocked', 'aborted', 'in_progress') ORDER BY a.id DESC
         """)
         self._rows = [dict(r) for r in rows]
+        self._fill_table()
+
+    def _fill_table(self):
         self.table.setRowCount(len(self._rows))
         for i, r in enumerate(self._rows):
             self.table.setItem(i, 0, QTableWidgetItem(r.get("full_name") or ""))

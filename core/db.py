@@ -16,7 +16,7 @@ from core.config_loader import get_db_path, load_config
 
 logger = logging.getLogger(__name__)
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 # Таймаут очікування блокування (секунди) — важливо для мережевої папки
 BUSY_TIMEOUT_MS = 30_000
@@ -90,15 +90,59 @@ class Database:
             current = row["version"] if row else 0
 
             if current < 1:
-                self._migrate_to_v1(conn)
+                self._create_schema(conn)
                 if row:
-                    conn.execute("UPDATE schema_version SET version = 1")
+                    conn.execute("UPDATE schema_version SET version = ?", (SCHEMA_VERSION,))
                 else:
-                    conn.execute("INSERT INTO schema_version (version) VALUES (1)")
-                logger.info("Схему БД оновлено до версії 1")
+                    conn.execute("INSERT INTO schema_version (version) VALUES (?)", (SCHEMA_VERSION,))
+                logger.info("Створено схему БД версії %s", SCHEMA_VERSION)
+                current = SCHEMA_VERSION
 
-    def _migrate_to_v1(self, conn: sqlite3.Connection) -> None:
-        """Створення початкової схеми."""
+        if current < 2:
+            self._migrate_to_v2()
+
+    def _migrate_to_v2(self) -> None:
+        """Додає статус спроби 'aborted'.
+
+        SQLite не вміє змінювати CHECK, тому таблиця attempts перестворюється.
+        Зовнішні ключі на цей час вимкнено, інакше DROP TABLE стер би відповіді й порушення.
+        """
+        conn = sqlite3.connect(self.db_path, timeout=BUSY_TIMEOUT_MS / 1000, isolation_level=None)
+        try:
+            backup_path = self.db_path.with_name(self.db_path.name + ".v1.bak")
+            if not backup_path.exists():
+                backup = sqlite3.connect(backup_path)
+                try:
+                    conn.backup(backup)
+                finally:
+                    backup.close()
+
+            conn.execute("PRAGMA foreign_keys=OFF")
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                # Інша програма могла оновити схему, поки ми чекали на блокування
+                if conn.execute("SELECT version FROM schema_version").fetchone()[0] < 2:
+                    old_sql = conn.execute(
+                        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'attempts'"
+                    ).fetchone()[0]
+                    columns = old_sql[old_sql.index("("):]
+                    if "'aborted'" not in columns:
+                        columns = columns.replace("'blocked')", "'blocked', 'aborted')")
+                    conn.execute(f"CREATE TABLE attempts_new {columns}")
+                    conn.execute("INSERT INTO attempts_new SELECT * FROM attempts")
+                    conn.execute("DROP TABLE attempts")
+                    conn.execute("ALTER TABLE attempts_new RENAME TO attempts")
+                    conn.execute("UPDATE schema_version SET version = 2")
+                conn.execute("COMMIT")
+            except Exception:
+                conn.execute("ROLLBACK")
+                raise
+        finally:
+            conn.close()
+        logger.info("Схему БД оновлено до версії 2, копія до оновлення: %s", backup_path)
+
+    def _create_schema(self, conn: sqlite3.Connection) -> None:
+        """Створює всі таблиці поточної версії."""
         conn.executescript(
             """
             CREATE TABLE IF NOT EXISTS tests (
@@ -156,7 +200,7 @@ class Database:
                 student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
                 test_id INTEGER NOT NULL REFERENCES tests(id) ON DELETE CASCADE,
                 status TEXT NOT NULL DEFAULT 'waiting'
-                    CHECK(status IN ('waiting', 'in_progress', 'completed', 'blocked')),
+                    CHECK(status IN ('waiting', 'in_progress', 'completed', 'blocked', 'aborted')),
                 score REAL NOT NULL DEFAULT 0,
                 max_score REAL NOT NULL DEFAULT 0,
                 percent REAL NOT NULL DEFAULT 0,

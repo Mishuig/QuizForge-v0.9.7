@@ -181,12 +181,12 @@ QPushButton#iconBtn:hover {
     border-color: @BORDER@;
 }
 QPushButton#iconBtn[danger="true"]:hover {
-    background-color: #3A1D22;
-    border-color: #F87171;
+    background-color: @ERR_HOVER@;
+    border-color: @ERR_ACCENT@;
 }
 QPushButton#iconBtn[accent="true"]:hover {
-    background-color: rgba(59, 130, 246, 0.15);
-    border-color: #3b82f6;
+    background-color: @ACCENT_SOFT@;
+    border-color: @ACCENT@;
 }
 
 /* ---------- Таблиці (гнучкі) ---------- */
@@ -355,3 +355,56 @@ QRadioButton::indicator:checked {
 QSplitter::handle { background: @BORDER@; }
 QSplitter::handle:horizontal { width: 2px; }
 QSplitter::handle:vertical { height: 2px; }
+
+/* ---------- Екран тесту ---------- */
+QWidget#screenCover { background-color: @BG@; }
+QWidget#quizTopbar { background-color: @SURFACE@; border-bottom: 1px solid @BORDER@; }
+QWidget#quizFooter { background-color: @SURFACE@; border-top: 1px solid @BORDER@; }
+QLabel#progressLabel, QLabel#questionMeta { font-size: 12px; font-weight: 500; color: @MUTED@; }
+QLabel#userLabel { font-size: 13px; color: @TEXT2@; }
+QLabel#questionLabel { font-weight: 600; color: @STRONG@; }
+QLabel#timerLabel {
+    font-size: 15px;
+    font-weight: 700;
+    color: @STRONG@;
+    background-color: @INFO_BG@;
+    border-radius: 8px;
+    padding: 6px 12px;
+}
+QLabel#timerLabel[low="true"] { color: @ERR_FG@; background-color: @ERR_BG@; }
+QProgressBar {
+    background-color: @BORDER@;
+    border: none;
+    border-radius: 3px;
+    min-height: 6px;
+    max-height: 6px;
+}
+QProgressBar::chunk { background-color: @ACCENT@; border-radius: 3px; }
+QWidget#optionCard {
+    background-color: @SURFACE@;
+    border: 1px solid @BORDER@;
+    border-radius: 10px;
+}
+QWidget#optionCard:hover { border-color: @ACCENT@; }
+QLabel#recDot { font-size: 12px; color: @ERR_FG@; }
+QLabel#debugBar { font-size: 12px; color: @WARN_FG@; background-color: @WARN_BG@; padding: 4px 32px; }
+
+/* ---------- Значки діалогів, картки, підказки ---------- */
+QLabel#dialogIcon {
+    font-size: 18px;
+    font-weight: 700;
+    min-width: 40px;
+    max-width: 40px;
+    min-height: 40px;
+    max-height: 40px;
+    border-radius: 20px;
+    color: @INFO_FG@;
+    background-color: @INFO_BG@;
+}
+QLabel#dialogIcon[kind="warn"] { color: @WARN_FG@; background-color: @WARN_BG@; }
+QLabel#dialogIcon[kind="error"] { color: @ERR_FG@; background-color: @ERR_BG@; }
+QLabel#dialogIcon[kind="ok"] { color: @OK_FG@; background-color: @OK_BG@; }
+QFrame#statCard { background-color: @SURFACE@; border: 1px solid @BORDER@; border-radius: 10px; }
+QLabel#statValue { font-size: 18px; font-weight: 700; color: @STRONG@; }
+QLabel#hintLabel { font-size: 12px; color: @HINT_TEXT@; }
+QLabel#bodyLabel { font-size: 14px; color: @TEXT2@; }

@@ -17,6 +17,7 @@ from PyQt6.QtWidgets import (
     QProgressDialog,
 )
 
+from core import ui_theme
 from core.db import Database
 from core.ui_kit import field, icon_button, button_row, AdaptiveLabel
 from core.dialogs import Msg, Input, ThemedDialog
@@ -25,8 +26,8 @@ from core.mailer import MailerError, send_test_message
 
 logger = logging.getLogger(__name__)
 
-STATUS_KIND = {"waiting": "muted", "in_progress": "info", "completed": "ok", "blocked": "bad"}
-STATUS_LABELS = {"waiting": "Очікує", "in_progress": "Проходить", "completed": "Завершено", "blocked": "Заблоковано"}
+STATUS_KIND = {"waiting": "muted", "in_progress": "info", "completed": "ok", "blocked": "bad", "aborted": "bad"}
+STATUS_LABELS = {"waiting": "Очікує", "in_progress": "Проходить", "completed": "Завершено", "blocked": "Заблоковано", "aborted": "Завершено користувачем"}
 
 NAME_COLUMNS = {"name", "full_name", "ім'я", "піб", "прізвище", "фио", "фіо"}
 EMAIL_COLUMNS = {"email", "пошта", "електронна пошта", "e-mail", "mail"}
@@ -114,6 +115,11 @@ class StudentsTab(QWidget):
         self.config = config
         self._build_ui()
         self.reload()
+        # Кольори статусів залежать від теми
+        ui_theme.bus.changed.connect(self._on_theme_changed)
+
+    def _on_theme_changed(self, _theme):
+        self._apply_filter()
 
     def _build_ui(self):
         root = QVBoxLayout(self)
@@ -173,7 +179,7 @@ class StudentsTab(QWidget):
         rows = self.db.fetchall("""
             SELECT s.id, s.full_name, s.email, s.test_id, s.attempts_allowed, t.title AS test_title,
                    (SELECT a.status FROM attempts a WHERE a.student_id = s.id ORDER BY a.id DESC LIMIT 1) AS last_status,
-                   (SELECT COUNT(*) FROM attempts a WHERE a.student_id = s.id AND a.status IN ('in_progress', 'completed', 'blocked')) AS used_attempts
+                   (SELECT COUNT(*) FROM attempts a WHERE a.student_id = s.id AND a.status IN ('in_progress', 'completed', 'blocked', 'aborted')) AS used_attempts
             FROM students s LEFT JOIN tests t ON t.id = s.test_id ORDER BY s.full_name
         """)
         self._all_rows = [dict(r) for r in rows]

@@ -156,10 +156,11 @@ def _render_qss(accent: str, theme: str) -> str:
 
 
 def apply_theme(app: QApplication, accent: str | None = None, default_theme: str = DEFAULT_THEME) -> None:
-    """Застосовує тему. За замовчуванням — світла. Збережений вибір користувача має пріоритет."""
+    """Застосовує тему. Збережений вибір користувача має пріоритет над default_theme (config.json)."""
     accent = accent if accent and QColor(accent).isValid() else DEFAULT_ACCENT
-    # Збережений вибір → default (light)
-    theme = _load_pref() or DEFAULT_THEME
+    if default_theme not in THEMES:
+        default_theme = DEFAULT_THEME
+    theme = _load_pref() or default_theme
     _state.update(app=app, accent=accent, theme=theme)
     _load_fonts(app)
     if not QSS_PATH.is_file():

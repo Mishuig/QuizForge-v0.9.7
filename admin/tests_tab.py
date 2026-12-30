@@ -420,6 +420,7 @@ class TestsTab(QWidget):
         if idx >= 0:
             self.q_type.setCurrentIndex(idx)
         self.q_points.setValue(float(row["points"] or 1))
+        self.open_answers_edit.setText(row["open_answers"] or "")
         self._clear_options()
         opts = self.db.fetchall("SELECT * FROM options WHERE question_id = ? ORDER BY id", (qid,))
         for o in opts:
@@ -429,6 +430,7 @@ class TestsTab(QWidget):
         self.q_text.clear()
         self.q_type.setCurrentIndex(0)
         self.q_points.setValue(1.0)
+        self.open_answers_edit.clear()
         self._clear_options()
         self._current_question_id = None
 
@@ -567,16 +569,34 @@ class TestsTab(QWidget):
         self._load_questions(self._current_test_id)
         self.questions_list.setCurrentRow(new_row)
 
+    def _question_error(self) -> str:
+        """Чому питання не можна зберегти, або порожній рядок."""
+        if not self.q_text.toPlainText().strip():
+            return "Введіть текст питання."
+        if self.q_type.currentData() == QuestionType.OPEN.value:
+            if not any(a.strip() for a in self.open_answers_edit.text().split(";")):
+                return "Вкажіть хоча б одну допустиму відповідь."
+            return ""
+        if not any(text and correct for text, correct in (r.get_data() for r in self._option_rows)):
+            return "Додайте варіанти й позначте правильну відповідь."
+        return ""
+
     def _save_question(self):
         if not self._current_question_id:
             return
+        error = self._question_error()
+        if error:
+            Msg.warning(self, "Питання не збережено", error)
+            return
+        is_open = self.q_type.currentData() == QuestionType.OPEN.value
         self.db.update("questions", {
             "text": self.q_text.toPlainText().strip(),
             "qtype": self.q_type.currentData(),
             "points": self.q_points.value(),
+            "open_answers": self.open_answers_edit.text().strip() if is_open else "",
         }, "id = ?", (self._current_question_id,))
         self.db.execute("DELETE FROM options WHERE question_id = ?", (self._current_question_id,))
-        for row in self._option_rows:
+        for row in ([] if is_open else self._option_rows):
             text, correct = row.get_data()
             if text:
                 self.db.insert("options", {"question_id": self._current_question_id, "text": text, "is_correct": int(correct)})

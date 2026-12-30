@@ -36,14 +36,6 @@ class BaseAuthDialog(QDialog):
         switch.toggled.connect(lambda dark: ui_theme.set_theme("dark" if dark else "light"))
         theme_row.addWidget(switch)
         self.root.addLayout(theme_row)
-        
-        # Оновлювати фон при зміні теми
-        ui_theme.bus.changed.connect(self._on_theme_changed)
-        self._on_theme_changed(ui_theme.current_theme())
-    
-    def _on_theme_changed(self, theme: str) -> None:
-        bg = "#131A26" if theme == "dark" else "#FFFFFF"
-        self.setStyleSheet(f"QDialog {{ background-color: {bg}; }}")
 
 
 class EmailDialog(BaseAuthDialog):
