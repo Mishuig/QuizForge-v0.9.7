@@ -1,51 +1,36 @@
-# Contributing to QuizForge
+# Розробка QuizForge
 
-## GitHub Flow
+## Як вносити зміни
 
-We use [GitHub Flow](https://docs.github.com/en/get-started/quickstart/github-flow) for development.
+1. Створіть гілку від `main`. Напряму в `main` не комітимо.
+2. Зробіть зміни й відкрийте pull request. GitHub запустить усі тести на Windows.
+3. Коли тести пройшли, влийте pull request у `main`.
+4. GitHub ще раз запустить тести, збере програму й опублікує новий реліз.
 
-### Branches
+Якщо хоч один тест не пройшов, збірки й релізу не буде.
 
-| Branch | Purpose |
-|--------|---------|
-| `main` | Stable, always deployable |
-| `feature/*` | New features |
-| `fix/*` | Bug fixes |
+## Релізи
 
-### Workflow
+- Кожне злиття в `main` дає реліз `build-N` з архівом `QuizForge-build-N.zip`. N — номер запуску збірки на GitHub.
+  Номери зростають, але не йдуть підряд, бо перевірки pull request теж їх займають.
+- Номер збірки видно в заголовку вікна адмін-панелі й клієнта. Його записує GitHub у `core/build_info.py`,
+  вручну цей файл не змінюють. Під час запуску з коду номера немає.
+- Теги й релізи вручну не створюють.
+- Щоб повернутися до старої версії, завантажте потрібний реліз або створіть гілку від його тегу:
+  `git checkout -b fix/my-fix build-N`.
+- Щоб перевірити збірку до злиття, запустіть «Portable Windows» вручну на своїй гілці в розділі Actions.
+  Реліз при цьому не публікується.
 
+Теги `v0.9.7`–`v0.15.1` і гілки `stable-*` залишилися від попередньої схеми. Нові не додаються.
+
+## Тести
+
+```bash
+pip install -r requirements.txt pytest
+python -m pytest tests/
 ```
-1. Create branch from main
-   git checkout -b feature/my-feature main
 
-2. Make changes and commit
-   git commit -m "feat: add my feature"
+## Налаштування
 
-3. Push and open PR
-   git push -u origin feature/my-feature
-
-4. Review and merge to main
-
-5. Delete feature branch
-```
-
-### Commit Messages (Conventional Commits)
-
-| Type | Version bump |
-|------|--------------|
-| `feat:` | MINOR (0.9.7 → 0.10.0) |
-| `fix:` | PATCH (0.9.7 → 0.9.8) |
-| `feat!:` | MAJOR (0.9.7 → 1.0.0) |
-| `docs:`, `style:`, `refactor:`, `test:`, `chore:` | No bump |
-
-### Releases
-
-- Tags are created automatically on merge to `main`
-- Format: `v{major}.{minor}.{patch}`
-- Releases include portable builds
-
-### Stable Branches
-
-| Branch | Description |
-|--------|-------------|
-| `stable-v0.9.7` | Last stable release |
+`config.json` у git не зберігається, бо містить пароль пошти й хеш пароля адміністратора. Для запуску з коду
+створіть його з прикладу: `cp config.json.example config.json`.

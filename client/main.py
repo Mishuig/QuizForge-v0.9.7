@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from core.build_info import BUILD
 from core.config_loader import load_config
 from core.dialogs import Msg
 from core.ui_theme import ASSETS, apply_theme
@@ -60,7 +61,7 @@ class ClientWindow(QMainWindow):
         self.org_name = org_name
         self.otp = OtpService(db, config)
 
-        self.setWindowTitle("QuizForge — Тестування")
+        self.setWindowTitle("QuizForge — Тестування" + (f", збірка {BUILD}" if BUILD else ""))
         self.setWindowIcon(QIcon(str(ASSETS / "logo-client.png")))
         self.setMinimumSize(720, 520)
         self.resize(960, 720)

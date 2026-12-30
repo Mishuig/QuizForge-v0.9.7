@@ -2,7 +2,7 @@
 
 ## Варіант 1: Портативна збірка (рекомендовано)
 
-1. Завантажте архів `QuizForge-Portable-Windows.zip` (або Linux) з Releases.
+1. Завантажте архів `QuizForge-build-N.zip` (N — номер збірки) з [Releases](https://github.com/Mishuig/QuizForge-v0.9.7/releases/latest).
 2. Розпакуйте в будь-яку папку (наприклад `C:\QuizForge`).
 3. Відкрийте `config.json` і заповніть:
    - `organization.name` — назва вашої організації
