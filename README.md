@@ -29,6 +29,7 @@
 git clone https://github.com/Mishuig/QuizForge-v0.9.7.git
 cd QuizForge-v0.9.7
 pip install -r requirements.txt
+cp config.json.example config.json   # свої налаштування, у git не потрапляють
 python -m admin.main    # адмін-панель
 python -m client.main   # клієнт тестування
 ```

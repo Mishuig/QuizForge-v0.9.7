@@ -30,4 +30,7 @@ pip install -r requirements.txt pytest
 python -m pytest tests/
 ```
 
-Тести перезаписують `config.json`. Після запуску поверніть його: `git checkout config.json`.
+## Налаштування
+
+`config.json` у git не зберігається, бо містить пароль пошти й хеш пароля адміністратора. Для запуску з коду
+створіть його з прикладу: `cp config.json.example config.json`.
