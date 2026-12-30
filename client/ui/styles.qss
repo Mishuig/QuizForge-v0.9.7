@@ -270,7 +270,7 @@ QScrollBar::add-page, QScrollBar::sub-page {
 }
 
 /* ---------- Навігація ---------- */
-QWidget#topbar { background-color: @BG@; border: none; min-height: 48px; }
+QWidget#topbar { background-color: @BG@; border: none; min-height: 76px; max-height: 76px; }
 QPushButton#navTab {
     background: transparent;
     border: none;

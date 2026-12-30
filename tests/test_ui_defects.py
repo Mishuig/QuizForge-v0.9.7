@@ -592,3 +592,26 @@ def test_status_and_time_are_visible(db, themed):
         assert "Завершено користувачем" in table.item(0, column).text()
         assert table.columnWidth(column) >= table.sizeHintForColumn(column)
     assert [results.table.item(i, 6).text() for i in range(2)] == ["—", "17:05"]
+
+
+def test_wide_logo_keeps_proportions_and_shrinks_in_narrow_window(db, themed):
+    from admin.main import MainWindow
+    from core.ui_theme import logo_pixmap
+
+    for name in ("logo-admin-wide.png", "logo-client-wide.png"):
+        pm = logo_pixmap(name, 60)
+        assert pm.height() == round(60 * pm.devicePixelRatio()) and pm.width() > pm.height() * 3
+    win = MainWindow(db, {})
+    win.resize(800, 700)
+    win.show()
+    app.processEvents()
+    assert win._logo.pixmap().width() > win._logo.pixmap().height() * 3
+    win.resize(700, 600)
+    app.processEvents()
+    assert win._logo.pixmap().width() == win._logo.pixmap().height()
+    bar = win._logo.parentWidget()
+    before = (bar.height(), win._logo.geometry())
+    ui_theme.set_theme("dark", persist=False)
+    app.processEvents()
+    assert (bar.height(), win._logo.geometry()) == before
+    win.close()

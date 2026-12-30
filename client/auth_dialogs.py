@@ -96,7 +96,7 @@ class LoginWindow(QDialog):
         root.setContentsMargins(36, 22, 36, 26)
         root.setSpacing(18)
         head = QHBoxLayout()
-        head.addWidget(brand_row("logo-client.png", 44, centered=False), 1)
+        head.addWidget(brand_row("logo-client-wide.png", 44, centered=False), 1)
         switch = ThemePillSwitch(width=56, height=28, is_dark=ui_theme.current_theme() == "dark")
         switch.toggled.connect(lambda dark: ui_theme.set_theme("dark" if dark else "light"))
         head.addWidget(switch)
@@ -380,7 +380,7 @@ class FinishedDialog(QDialog):
         root = QVBoxLayout(self)
         root.setContentsMargins(36, 28, 36, 26)
         root.setSpacing(16)
-        root.addWidget(brand_row("logo-client.png", 44))
+        root.addWidget(brand_row("logo-client-wide.png", 44))
         title = "Час вийшов, тест завершено" if timed_out else "Тест завершено без результату" if aborted else "Тест завершено"
         root.addWidget(align_center(_text(title, "titleLabel")))
         if aborted:

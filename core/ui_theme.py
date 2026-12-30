@@ -253,6 +253,7 @@ def toggle_theme() -> None:
 
 
 def logo_pixmap(name: str, size: int) -> QPixmap:
+    """Логотип заввишки size; ширина за пропорціями файла."""
     path = ASSETS / name
     if _state["theme"] == "light":
         alt = ASSETS / f"{path.stem}-light{path.suffix}"
@@ -263,8 +264,7 @@ def logo_pixmap(name: str, size: int) -> QPixmap:
         return pm
     # З урахуванням масштабу екрана Windows, інакше тонкі лінії логотипа розмиті
     ratio = _state["app"].devicePixelRatio() if _state["app"] else 1.0
-    side = round(size * ratio)
-    pm = pm.scaled(side, side, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+    pm = pm.scaledToHeight(round(size * ratio), Qt.TransformationMode.SmoothTransformation)
     pm.setDevicePixelRatio(ratio)
     return pm
 
