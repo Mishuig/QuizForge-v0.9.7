@@ -83,14 +83,17 @@ jobs:
           cp -r assets fonts "$NAME/"
           7z a "$NAME.zip" "$NAME"
 
-      # Ручний запуск на іншій гілці: архів для перевірки до злиття, без релізу
-      - name: Upload test build
+      # Ручний запуск на іншій гілці: попередній реліз для перевірки, Latest не змінюється
+      - name: Publish test release
         if: github.ref != 'refs/heads/main'
-        uses: actions/upload-artifact@v4
-        with:
-          name: QuizForge-test-${{ github.run_number }}
-          path: QuizForge-build-${{ github.run_number }}/
-          retention-days: 14
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "test-${{ github.run_number }}" "QuizForge-build-${{ github.run_number }}.zip" \
+            --prerelease --latest=false --target "$GITHUB_SHA" \
+            --title "QuizForge, тестова збірка ${{ github.run_number }}" \
+            --notes "Збірка для перевірки до злиття в main, коміт $GITHUB_SHA"
 
       # Реліз лише з main
       - name: Publish release
