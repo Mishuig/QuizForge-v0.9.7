@@ -161,8 +161,14 @@ class ThemedLogo(QLabel):
     def __init__(self, name: str, size: int, parent=None):
         super().__init__(parent)
         self._name, self._size = name, size
+        self.setAccessibleName("QuizForge")
         self._refresh()
         ui_theme.bus.changed.connect(self._refresh)
+
+    def set_logo(self, name: str, size: int) -> None:
+        if (name, size) != (self._name, self._size):
+            self._name, self._size = name, size
+            self._refresh()
 
     def _refresh(self, *_args):
         pm = logo_pixmap(self._name, self._size)
@@ -209,18 +215,14 @@ class ThemeToggle(QPushButton):
         """)
 
 
-def brand_row(logo: str = "logo-client.png", size: int = 40, centered: bool = True) -> QWidget:
+def brand_row(logo: str = "logo-client-wide.png", size: int = 40, centered: bool = True) -> QWidget:
     w = QWidget()
     row = QHBoxLayout(w)
     row.setContentsMargins(0, 0, 0, 0)
     row.setSpacing(12)
     if centered:
         row.addStretch(1)
-    logo_label = ThemedLogo(logo, size)
-    name = QLabel("QuizForge")
-    name.setObjectName("logoLabel")
-    row.addWidget(logo_label)
-    row.addWidget(name)
+    row.addWidget(ThemedLogo(logo, size))
     row.addStretch(1)
     return w
 

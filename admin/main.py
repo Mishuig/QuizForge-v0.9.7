@@ -12,7 +12,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import (
     QPushButton, QStackedWidget, QApplication, QDialog,
-    QHBoxLayout, QLabel, QLineEdit, QMainWindow, QVBoxLayout, QWidget, QSizePolicy,
+    QHBoxLayout, QLineEdit, QMainWindow, QVBoxLayout, QWidget, QSizePolicy,
 )
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -53,7 +53,7 @@ class PasswordDialog(ThemedDialog):
         setup = mode == "setup"
         super().__init__(parent, "Перший запуск" if setup else "Вхід адміністратора",
             "Встановіть пароль." if setup else "Введіть пароль.",
-            min_width=360, max_width=480, icon_pixmap=logo_pixmap("logo-admin.png", 64), centered=True)
+            min_width=360, max_width=480, icon_pixmap=logo_pixmap("logo-admin-wide.png", 56), centered=True)
         self.mode = mode
         self.setWindowTitle("QuizForge — Адмін")
         self.setWindowIcon(QIcon(str(ASSETS / "logo-admin.png")))
@@ -118,17 +118,12 @@ class MainWindow(QMainWindow):
 
         topbar = QWidget()
         topbar.setObjectName("topbar")
-        topbar.setMinimumHeight(72)
-        topbar.setMaximumHeight(80)
         self._topbar_layout = QHBoxLayout(topbar)
         self._topbar_layout.setContentsMargins(16, 8, 16, 8)
         self._topbar_layout.setSpacing(12)
 
-        self._topbar_layout.addWidget(ThemedLogo("logo-admin.png", 60))
-        title = QLabel("QuizForge")
-        title.setObjectName("logoLabel")
-        title.setStyleSheet("font-size: 24px; font-weight: 700;")
-        self._topbar_layout.addWidget(title)
+        self._logo = ThemedLogo("logo-admin-wide.png", 60)
+        self._topbar_layout.addWidget(self._logo)
         self._topbar_layout.addSpacing(24)
 
         self.btn_tests = QPushButton("Тести")
@@ -184,6 +179,8 @@ class MainWindow(QMainWindow):
         margin, spacing = (8, 4) if self.width() < 600 else (12, 6) if self.width() < 900 else (16, 8)
         self._topbar_layout.setContentsMargins(margin, 8, margin, 8)
         self._topbar_layout.setSpacing(spacing)
+        # У вузькому вікні назва логотипа забрала б місце у вкладок
+        self._logo.set_logo("logo-admin.png" if self.width() < 800 else "logo-admin-wide.png", 60)
 
 
 def main():

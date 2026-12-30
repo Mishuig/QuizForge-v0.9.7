@@ -99,8 +99,10 @@ class ResultsTab(QWidget):
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-        for column in (0, 2):
-            header.setSectionResizeMode(column, QHeaderView.ResizeMode.Stretch)
+        # Прізвище завжди видно повністю, решту місця забирає назва тесту
+        self.table.setObjectName("denseTable")
+        header.setMinimumSectionSize(76)
+        header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
         header.setSortIndicator(-1, Qt.SortOrder.AscendingOrder)
         self.table.setSortingEnabled(True)
         self.table.verticalHeader().setVisible(False)
@@ -168,6 +170,8 @@ class ResultsTab(QWidget):
             seconds = int((end - start).total_seconds()) if start and end else None
             name = SortItem(r["full_name"])
             name.setToolTip(r["email"])
+            test = SortItem(r["test_title"])
+            test.setToolTip(r["test_title"])
             percent = float(r["percent"] or 0)
             finished = r["status"] != "in_progress"
             vc = int(r["vcount"] or 0)
@@ -176,7 +180,7 @@ class ResultsTab(QWidget):
             for column, item in enumerate((
                 name,
                 SortItem(r["group_name"]),
-                SortItem(r["test_title"]),
+                test,
                 SortItem(fmt_dt(r["start_time"]), start.timestamp() if start else 0.0),
                 colored_item(f"{percent:g}%", tone, key=percent) if finished else SortItem("—", -1.0),
                 colored_item(text, tone),

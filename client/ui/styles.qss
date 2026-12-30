@@ -208,6 +208,8 @@ QHeaderView::section {
     font-size: 12px;
     font-weight: 600;
 }
+QTableWidget#denseTable::item { padding: 8px 6px; }
+QTableWidget#denseTable QHeaderView::section { padding: 10px 6px; }
 
 /* ---------- Списки ---------- */
 QListWidget {
@@ -270,7 +272,7 @@ QScrollBar::add-page, QScrollBar::sub-page {
 }
 
 /* ---------- Навігація ---------- */
-QWidget#topbar { background-color: @BG@; border: none; min-height: 48px; }
+QWidget#topbar { background-color: @BG@; border: none; min-height: 76px; max-height: 76px; }
 QPushButton#navTab {
     background: transparent;
     border: none;
@@ -380,6 +382,18 @@ QPushButton#mapCell[answered="true"] { background-color: @SELECT@; border-color:
 QPushButton#mapCell[flagged="true"] { color: @WARN_FG@; background-color: @WARN_BG@; border-color: @WARN_BG@; }
 QPushButton#mapCell[flagged="true"][answered="true"] { border: 2px solid @INFO_FG@; min-width: 38px; max-width: 38px; min-height: 34px; max-height: 34px; }
 QPushButton#mapCell[current="true"] { border: 2px solid @STRONG@; min-width: 38px; max-width: 38px; min-height: 34px; max-height: 34px; }
+QWidget#mapOverlay { background-color: rgba(0,0,0,110); }
+QFrame#mapPanel { background-color: @SURFACE@; border: 1px solid @BORDER2@; border-radius: 12px; }
+QFrame#mapPanel QLabel { background: transparent; }
+QPushButton#moreBelow {
+    border: none;
+    border-radius: 0;
+    padding: 7px;
+    font-size: 15px;
+    font-weight: 700;
+    color: @WARN_FG@;
+    background-color: @WARN_BG@;
+}
 QFrame#mapLegend { border: 1px solid @BORDER2@; border-radius: 4px; background-color: @SURFACE@; }
 QFrame#mapLegend[state="answered"] { background-color: @SELECT@; border-color: @SELECT@; }
 QFrame#mapLegend[state="flagged"] { background-color: @WARN_BG@; border-color: @WARN_FG@; }
