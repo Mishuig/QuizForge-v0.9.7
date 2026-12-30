@@ -1,9 +1,8 @@
-# QuizForge v0.9.7
+# QuizForge
 
 [![Build](https://github.com/Mishuig/QuizForge-v0.9.7/actions/workflows/portable-windows.yml/badge.svg)](https://github.com/Mishuig/QuizForge-v0.9.7/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
-[![Version](https://img.shields.io/badge/version-0.9.7-orange.svg)](VERSION)
 
 Повністю десктопний застосунок для Windows 10/11 для захищеного тестування з елементами прокторингу.
 
@@ -18,10 +17,10 @@
 
 ## Завантаження
 
-[![Download](https://img.shields.io/badge/Download-Portable%20Build-green)](https://github.com/Mishuig/QuizForge-v0.9.7/actions)
+[![Download](https://img.shields.io/badge/Download-Portable%20Build-green)](https://github.com/Mishuig/QuizForge-v0.9.7/releases/latest)
 
-1. Перейдіть до [Actions](https://github.com/Mishuig/QuizForge-v0.9.7/actions)
-2. Завантажте артефакт `QuizForge-Portable-*.zip`
+1. Відкрийте [останній реліз](https://github.com/Mishuig/QuizForge-v0.9.7/releases/latest)
+2. Завантажте `QuizForge-build-N.zip`, де N — номер збірки. Його також видно в заголовку вікна програми
 3. Розпакуйте і запустіть `QuizForge-Admin.exe` або `QuizForge-Client.exe`
 
 ## Запуск з коду

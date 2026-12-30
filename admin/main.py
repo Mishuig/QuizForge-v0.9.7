@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from core.build_info import BUILD
 from core.config_loader import load_config
 from core.dialogs import Msg, ThemedDialog
 from core import ui_theme
@@ -115,7 +116,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.db = db
         self.config = config
-        self.setWindowTitle("QuizForge — Адміністрування")
+        self.setWindowTitle("QuizForge — Адміністрування" + (f", збірка {BUILD}" if BUILD else ""))
         self.setWindowIcon(QIcon(str(ASSETS / "logo-admin.png")))
         self.setMinimumSize(380, 380)
         self.resize(1100, 700)
