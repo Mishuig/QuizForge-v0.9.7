@@ -229,7 +229,7 @@ def _apply(app: QApplication, accent: str, theme: str) -> None:
 
 def color(name: str) -> str:
     """Колір поточної палітри за назвою токена."""
-    return PALETTES[_state["theme"]][name]
+    return _state["accent"] if name == "ACCENT" else PALETTES[_state["theme"]][name]
 
 
 def set_theme(theme: str, persist: bool = True) -> None:

@@ -11,8 +11,8 @@ import sqlite3
 from datetime import datetime, timezone
 from typing import Any, Callable
 
-from PyQt6.QtCore import Qt, QTimer
-from PyQt6.QtGui import QKeySequence, QShortcut
+from PyQt6.QtCore import QEvent, QRect, Qt, QTimer
+from PyQt6.QtGui import QColor, QKeySequence, QPainter, QShortcut
 from PyQt6.QtWidgets import (
     QApplication,
     QButtonGroup,
@@ -30,9 +30,10 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from core import ui_theme
 from core.db import Database
 from core.dialogs import Msg, ThemedDialog
-from core.option_card import OptionCard
+from core.option_card import OptionCard, WrapLabel
 from core.ui_kit import AdaptiveLabel
 from core.ui_theme import repolish
 from core.scoring import score_attempt
@@ -42,7 +43,12 @@ from client.screenshots import capture_screenshot
 logger = logging.getLogger(__name__)
 
 
-QUESTION_FONT, OPTION_FONT = 24, 18
+# Щільність екрана: шрифт питання, шрифт відповідей, поле картки, проміжок. Беремо перший рівень,
+# з яким усе питання видно без прокрутки. Дрібніше не робимо: далі рятує смуга «Нижче ще варіант»
+DENSITY = [(24, 18, 13, 12), (22, 18, 11, 10), (20, 17, 9, 8), (19, 17, 8, 7), (18, 16, 7, 6), (17, 16, 6, 5), (16, 15, 5, 5)]
+MIN_FONT = 13
+TEXT_MAX_WIDTH = 1320
+PAGE_MARGIN_X, PAGE_MARGIN_Y = 28, 12
 FONT_STEP_MIN, FONT_STEP_MAX = -4, 8
 TIME_WARNINGS = {300: "Залишилося 5 хвилин.", 60: "Залишилася 1 хвилина."}
 NOTICE_MS = 10_000
@@ -51,71 +57,83 @@ NOTICE_MS = 10_000
 SERIOUS_VIOLATIONS = {"blacklist_process", "display_added", "emergency_close"}
 
 
-def _question_font(text_len: int) -> int:
-    """Довші питання трохи дрібніші, але завжди читабельні. Решту робить прокрутка."""
-    return QUESTION_FONT if text_len < 300 else 20 if text_len < 1000 else 17
-
-
-def _option_font(text_len: int) -> int:
-    return OPTION_FONT if text_len < 300 else 16
-
-
 class QuestionMap(QFrame):
-    """Карта питань: де є відповідь, де немає і що позначено."""
+    """Карта питань: де є відповідь, де немає і що позначено. Відкривається поверх питання."""
 
-    COLUMNS = 5
+    CELL, GAP, PAD = 42, 6, 18
 
-    def __init__(self, count: int, on_select: Callable[[int], None], clickable: bool = True) -> None:
+    def __init__(self, count: int, on_select: Callable[[int], None], on_finish: Callable[[], None],
+                 clickable: bool = True) -> None:
         super().__init__()
-        self.setObjectName("card")
-        self.setFixedWidth(284)
+        self.setObjectName("mapPanel")
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(18, 18, 18, 18)
+        lay.setContentsMargins(self.PAD, self.PAD, self.PAD, self.PAD)
         lay.setSpacing(12)
         self.title = QLabel()
         self.title.setObjectName("sectionLabel")
         lay.addWidget(self.title)
 
         holder = QWidget()
-        grid = QGridLayout(holder)
-        grid.setContentsMargins(0, 0, 0, 0)
-        grid.setSpacing(6)
-        grid.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+        self._grid = QGridLayout(holder)
+        self._grid.setContentsMargins(0, 0, 0, 0)
+        self._grid.setSpacing(self.GAP)
+        self._grid.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+        self._columns = 0
         self.cells: list[QPushButton] = []
         for i in range(count):
             cell = QPushButton(str(i + 1))
             cell.setObjectName("mapCell")
-            cell.setFixedSize(42, 38)
+            cell.setFixedSize(self.CELL, 38)
             cell.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             if clickable:
                 cell.setCursor(Qt.CursorShape.PointingHandCursor)
                 cell.clicked.connect(lambda _=False, n=i: on_select(n))
-            grid.addWidget(cell, i // self.COLUMNS, i % self.COLUMNS)
             self.cells.append(cell)
         self._area = QScrollArea()
         self._area.setWidgetResizable(True)
         self._area.setFrameShape(QFrame.Shape.NoFrame)
         self._area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._area.setWidget(holder)
-        rows = (count + self.COLUMNS - 1) // self.COLUMNS
-        self._area.setFixedHeight(min(rows, 7) * 44)
         lay.addWidget(self._area)
 
+        bottom = QHBoxLayout()
+        bottom.setSpacing(8)
         legend = [("answered", "є відповідь"), ("", "без відповіді")]
         if clickable:
             legend.append(("flagged", "повернутися"))
         for state, text in legend:
-            row = QHBoxLayout()
-            row.setSpacing(8)
             mark = QFrame()
             mark.setObjectName("mapLegend")
             mark.setProperty("state", state)
             mark.setFixedSize(16, 16)
             caption = QLabel(text)
             caption.setObjectName("subtitleLabel")
-            row.addWidget(mark)
-            row.addWidget(caption, 1)
-            lay.addLayout(row)
+            bottom.addWidget(mark)
+            bottom.addWidget(caption)
+            bottom.addSpacing(8)
+        bottom.addStretch(1)
+        self.btn_finish = QPushButton("Завершити тест")
+        self.btn_finish.setMinimumHeight(40)
+        self.btn_finish.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_finish.clicked.connect(on_finish)
+        bottom.addWidget(self.btn_finish)
+        lay.addLayout(bottom)
+
+    def fit(self, width: int, height: int) -> None:
+        """Розкладає клітинки так, щоб карта вмістилася у width x height."""
+        step, scrollbar = self.CELL + self.GAP, 14
+        columns = max(8, min(20, (width - 2 * self.PAD - scrollbar) // step))
+        if columns != self._columns:
+            self._columns = columns
+            for i, cell in enumerate(self.cells):
+                self._grid.addWidget(cell, i // columns, i % columns)
+        rows = (len(self.cells) + columns - 1) // columns
+        self._area.setFixedHeight(max(44, min(rows * 44, height - 140)))
+        self.setFixedWidth(min(width, columns * step + 2 * self.PAD + scrollbar))
+        self.setFixedHeight(self.sizeHint().height())
+
+    def reveal(self, index: int) -> None:
+        self._area.ensureWidgetVisible(self.cells[index])
 
     def refresh(self, answered: list[bool], flagged: set[int], current: int) -> None:
         self.title.setText(f"Відповіді: {sum(answered)} з {len(answered)}")
@@ -129,7 +147,61 @@ class QuestionMap(QFrame):
             notes = ["є відповідь" if answered[i] else "без відповіді"] + (["повернутися"] if i in flagged else [])
             cell.setAccessibleName(f"Питання {i + 1}, {', '.join(notes)}")
             repolish(cell)
-        self._area.ensureWidgetVisible(self.cells[current])
+
+
+class MapOverlay(QWidget):
+    """Затемнення під картою. Клік повз карту закриває її."""
+
+    def __init__(self, parent: QWidget, panel: QuestionMap) -> None:
+        super().__init__(parent)
+        self.setObjectName("mapOverlay")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.panel = panel
+        panel.setParent(self)
+        self.hide()
+
+    def place(self, rect: QRect) -> None:
+        self.setGeometry(rect)
+        self.panel.fit(rect.width() - 2 * PAGE_MARGIN_X, rect.height() - 16)
+        self.panel.move(PAGE_MARGIN_X, rect.height() - self.panel.height() - 8)
+
+    def mousePressEvent(self, event) -> None:
+        if not self.panel.geometry().contains(event.position().toPoint()):
+            self.hide()
+
+
+class ProgressStrip(QWidget):
+    """Смужка на всю ширину: одна поділка на питання. Клік відкриває карту."""
+
+    def __init__(self, on_click: Callable[[], None]) -> None:
+        super().__init__()
+        self.setFixedHeight(10)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setToolTip("Карта питань")
+        self._on_click = on_click
+        self._state: tuple[list[bool], set[int], int] = ([], set(), 0)
+
+    def refresh(self, answered: list[bool], flagged: set[int], current: int) -> None:
+        self._state = (answered, set(flagged), current)
+        self.update()
+
+    def mousePressEvent(self, event) -> None:
+        self._on_click()
+
+    def paintEvent(self, event) -> None:
+        answered, flagged, current = self._state
+        if not answered:
+            return
+        painter = QPainter(self)
+        step = self.width() / len(answered)
+        for i, done in enumerate(answered):
+            left, right = round(i * step), round((i + 1) * step)
+            name = "WARN_FG" if i in flagged else "ACCENT" if done else "BORDER2"
+            top, height = 3, 4
+            if i == current:
+                name, top, height = "STRONG", 0, 10
+            painter.fillRect(left, top, max(2, right - left - 1), height, QColor(ui_theme.color(name)))
+        painter.end()
 
 
 class FinishConfirm(ThemedDialog):
@@ -244,22 +316,115 @@ class QuizScreen(QWidget):
         self._start_monitors()
         self._show_question(0)
 
-    def _font_increase(self):
+    def _font_increase(self) -> None:
         self._font_delta = min(FONT_STEP_MAX, self._font_delta + 1)
         self._apply_font_size()
 
-    def _font_decrease(self):
+    def _font_decrease(self) -> None:
         self._font_delta = max(FONT_STEP_MIN, self._font_delta - 1)
         self._apply_font_size()
 
-    def _apply_font_size(self):
-        """Розмір шрифту питання й відповідей з урахуванням A+/A-."""
-        size = _question_font(len(self.question_label.text())) + self._font_delta
-        self.question_label.setStyleSheet(f"font-size: {size}px;")
+    def _apply_font_size(self) -> None:
+        """Підбирає найбільший розмір, з яким усе питання видно одразу. A+ і A− діють поверх нього."""
+        page = self.page_scroll.viewport()
+        room = page.height() + (self.btn_more.height() if self.btn_more.isVisible() else 0)
+        side = max(PAGE_MARGIN_X, (page.width() - TEXT_MAX_WIDTH) // 2)
+        self._page_layout.setContentsMargins(side, PAGE_MARGIN_Y, side, PAGE_MARGIN_Y)
+        width = page.width() - 2 * side
+        for self._density, level in enumerate(DENSITY):
+            self._set_fonts(level[0], level[1])
+            if self._content_height(width, level[2], level[3]) <= room:
+                break
+        question, option, pad, gap = level
+        if self._font_delta:
+            self._set_fonts(question + self._font_delta, option + self._font_delta)
+        self._column.setSpacing(gap)
+        self.answers_layout.setSpacing(gap)
         for card in self._cards:
-            card.label.setStyleSheet(f"font-size: {_option_font(len(card.label.text())) + self._font_delta}px;")
+            edge = card.layout().contentsMargins()
+            card.layout().setContentsMargins(edge.left(), pad, edge.right(), pad)
+            card.label.fit_height(card.text_width(width))
+        self.question_label.fit_height(width)
+        QTimer.singleShot(0, self._sync_more)
+
+    def _set_fonts(self, question: int, option: int) -> None:
+        targets = [(self.question_label, question)] + [(card.label, option) for card in self._cards]
         if self._open_edit is not None:
-            self._open_edit.setStyleSheet(f"font-size: {OPTION_FONT + self._font_delta}px;")
+            targets.append((self._open_edit, option))
+        for widget, size in targets:
+            style = f"font-size: {max(MIN_FONT, size)}px;"
+            if widget.styleSheet() != style:
+                widget.setStyleSheet(style)
+            widget.ensurePolished()
+
+    def _content_height(self, width: int, pad: int, gap: int) -> int:
+        total = 2 * PAGE_MARGIN_Y + self.meta_label.heightForWidth(width) + self.question_label.heightForWidth(width) + 2 * gap
+        if self._open_edit is not None:
+            total += self._open_edit.sizeHint().height()
+        return total + sum(card.height_for(width, pad) + gap for card in self._cards)
+
+    def eventFilter(self, obj, event) -> bool:
+        if obj is self.page_scroll.viewport() and event.type() == QEvent.Type.Resize:
+            self._refit_timer.start(0)
+        return super().eventFilter(obj, event)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self.rec_label.setVisible(self.width() >= 1000)
+        if self.map_overlay.isVisible():
+            self._place_map()
+
+    # ---------- текст, що не вмістився
+
+    def _hidden_options(self) -> list[int]:
+        page = self.page_scroll.viewport()
+        return [n for n, card in enumerate(self._cards, 1)
+                if card.mapTo(page, card.rect().bottomLeft()).y() > page.height() + 2]
+
+    def _below(self, value: int) -> bool:
+        """Чи є текст нижче видимого при такій прокрутці, якщо сховати смугу й віддати її місце питанню."""
+        strip = self.btn_more.height() if self.btn_more.isVisible() else 0
+        return self.page_scroll.verticalScrollBar().maximum() - value - strip > PAGE_MARGIN_Y
+
+    def _has_unseen(self) -> bool:
+        """Чи лишився внизу текст, до якого учасник ще не докрутив."""
+        if not self._below(0):
+            return False
+        if not self._below(self.page_scroll.verticalScrollBar().value()):
+            self._seen_to_end = True
+        return not self._seen_to_end
+
+    def _sync_more(self, *_args) -> None:
+        more = self._below(self.page_scroll.verticalScrollBar().value())
+        if more:
+            hidden = self._hidden_options()
+            if self._open_edit is not None:
+                text = "Нижче поле для відповіді"
+            elif len(hidden) == 1:
+                text = f"Нижче ще варіант {hidden[0]}"
+            else:
+                text = "Нижче ще варіанти " + ", ".join(map(str, hidden)) if hidden else "Нижче ще є текст"
+            self.btn_more.setText(text + "  ↓")
+        self.btn_more.setVisible(more)
+        last = self._index >= len(self.questions) - 1
+        self.btn_next.setText("Показати решту ↓" if self._has_unseen() else "Завершити тест" if last else "Далі →")
+
+    def _scroll_down(self) -> None:
+        bar = self.page_scroll.verticalScrollBar()
+        bar.setValue(bar.value() + max(80, self.page_scroll.viewport().height() - 80))
+
+    # ---------- карта питань
+
+    def _toggle_map(self) -> None:
+        self.map_overlay.setVisible(not self.map_overlay.isVisible())
+        if self.map_overlay.isVisible():
+            self._place_map()
+            self.question_map.reveal(self._index)
+
+    def _place_map(self) -> None:
+        top = self.strip.geometry().bottom() + 1
+        self.map_overlay.place(QRect(0, top, self.width(), self.footer.y() - top))
+        self.map_overlay.raise_()
 
     def _build_ui(self) -> None:
         root = QVBoxLayout(self)
@@ -270,7 +435,7 @@ class QuizScreen(QWidget):
         topbar = QWidget()
         topbar.setObjectName("quizTopbar")
         top = QHBoxLayout(topbar)
-        top.setContentsMargins(28, 12, 28, 12)
+        top.setContentsMargins(28, 6, 28, 6)
         top.setSpacing(16)
         test_label = AdaptiveLabel(str(self.test.get("title") or ""), max_font=16, min_font=12)
         test_label.setObjectName("logoLabel")
@@ -327,98 +492,97 @@ class QuizScreen(QWidget):
         self.debug_bar.setVisible(self._dev_mode)
         root.addWidget(self.debug_bar)
 
-        # ---------- питання ліворуч, карта праворуч
-        body = QHBoxLayout()
-        body.setContentsMargins(0, 0, 28, 0)
-        body.setSpacing(12)
+        # ---------- смужка поступу й питання на всю ширину
+        self.strip = ProgressStrip(self._toggle_map)
+        root.addWidget(self.strip)
         self.page_scroll = QScrollArea()
         self.page_scroll.setWidgetResizable(True)
         self.page_scroll.setFrameShape(QFrame.Shape.NoFrame)
         page = QWidget()
-        grid = QGridLayout(page)
-        grid.setContentsMargins(40, 32, 28, 32)
-        grid.setColumnStretch(0, 1)
-        grid.setColumnStretch(1, 1000)
-        grid.setColumnStretch(2, 1)
-        grid.setRowStretch(1, 1)
+        self._page_layout = QVBoxLayout(page)
 
         column = QWidget()
-        column.setMaximumWidth(1000)
-        col = QVBoxLayout(column)
+        self._column = col = QVBoxLayout(column)
         col.setContentsMargins(0, 0, 0, 0)
-        col.setSpacing(18)
 
-        meta_row = QHBoxLayout()
         self.meta_label = QLabel()
         self.meta_label.setObjectName("questionMeta")
         self.meta_label.setWordWrap(True)
-        meta_row.addWidget(self.meta_label, 1)
-        self.btn_flag = QPushButton("Повернутися пізніше")
-        self.btn_flag.setObjectName("flagButton")
-        self.btn_flag.setCheckable(True)
-        self.btn_flag.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.btn_flag.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_flag.clicked.connect(self._toggle_flag)
-        self.btn_flag.setVisible(not self._no_return)
-        meta_row.addWidget(self.btn_flag)
-        col.addLayout(meta_row)
+        col.addWidget(self.meta_label)
 
-        self.question_label = QLabel()
-        self.question_label.setWordWrap(True)
+        self.question_label = WrapLabel()
         self.question_label.setObjectName("questionLabel")
-        self.question_label.setTextFormat(Qt.TextFormat.PlainText)
-        self.question_label.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
         col.addWidget(self.question_label)
 
         self.answers_container = QWidget()
         self.answers_layout = QVBoxLayout(self.answers_container)
-        self.answers_layout.setContentsMargins(0, 6, 0, 0)
+        self.answers_layout.setContentsMargins(0, 0, 0, 0)
         self.answers_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
-        self.answers_layout.setSpacing(12)
         col.addWidget(self.answers_container)
         col.addStretch(1)
-        grid.addWidget(column, 0, 1)
+        self._page_layout.addWidget(column)
         self.page_scroll.setWidget(page)
-        body.addWidget(self.page_scroll, 1)
+        root.addWidget(self.page_scroll, 1)
 
-        side = QVBoxLayout()
-        side.setContentsMargins(0, 28, 0, 20)
-        side.setSpacing(12)
-        self.question_map = QuestionMap(len(self.questions), self._go_to, clickable=not self._no_return)
-        side.addWidget(self.question_map)
-        self.btn_finish = QPushButton("Завершити тест")
-        self.btn_finish.setMinimumHeight(44)
-        self.btn_finish.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.btn_finish.clicked.connect(self._confirm_finish)
-        side.addWidget(self.btn_finish)
-        side.addStretch(1)
-        body.addLayout(side)
-        root.addLayout(body, 1)
+        self.btn_more = QPushButton()
+        self.btn_more.setObjectName("moreBelow")
+        self.btn_more.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_more.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_more.clicked.connect(self._scroll_down)
+        self.btn_more.hide()
+        root.addWidget(self.btn_more)
 
         # ---------- нижня панель: навігація
-        footer = QWidget()
-        footer.setObjectName("quizFooter")
-        nav = QHBoxLayout(footer)
-        nav.setContentsMargins(28, 14, 28, 14)
+        self.footer = QWidget()
+        self.footer.setObjectName("quizFooter")
+        nav = QHBoxLayout(self.footer)
+        nav.setContentsMargins(28, 7, 28, 7)
         nav.setSpacing(12)
         self.btn_prev = QPushButton("← Назад")
-        self.btn_prev.setMinimumSize(130, 46)
+        self.btn_prev.setMinimumSize(110, 42)
         self.btn_prev.clicked.connect(self._prev)
         self.btn_prev.setVisible(not self._no_return)
+        self.btn_map = QPushButton()
+        self.btn_map.setMinimumHeight(42)
+        self.btn_map.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_map.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_map.setToolTip("Карта питань і завершення тесту")
+        self.btn_map.clicked.connect(self._toggle_map)
+        self.btn_flag = QPushButton("Повернутися пізніше")
+        self.btn_flag.setObjectName("flagButton")
+        self.btn_flag.setCheckable(True)
+        self.btn_flag.setMinimumHeight(42)
+        self.btn_flag.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_flag.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_flag.clicked.connect(self._toggle_flag)
+        self.btn_flag.setVisible(not self._no_return)
         self.rec_label = QLabel()
         self.rec_label.setObjectName("subtitleLabel")
         self.rec_label.setToolTip("Програма періодично робить знімки екрана й веде журнал порушень")
         self.btn_next = QPushButton("Далі →")
         self.btn_next.setObjectName("primaryButton")
-        self.btn_next.setMinimumSize(160, 46)
+        self.btn_next.setMinimumSize(170, 42)
         self.btn_next.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_next.clicked.connect(self._next)
-        nav.addWidget(self.btn_prev)
+        for button in (self.btn_prev, self.btn_map, self.btn_flag):
+            nav.addWidget(button)
         nav.addStretch(1)
         nav.addWidget(self.rec_label)
         nav.addStretch(1)
         nav.addWidget(self.btn_next)
-        root.addWidget(footer)
+        root.addWidget(self.footer)
+
+        self.question_map = QuestionMap(len(self.questions), self._go_to, self._confirm_finish,
+                                        clickable=not self._no_return)
+        self.map_overlay = MapOverlay(self, self.question_map)
+        self._seen_to_end = False
+        self._refit_timer = QTimer(self)
+        self._refit_timer.setSingleShot(True)
+        self._refit_timer.timeout.connect(self._apply_font_size)
+        self.page_scroll.viewport().installEventFilter(self)
+        bar = self.page_scroll.verticalScrollBar()
+        bar.valueChanged.connect(self._sync_more)
+        bar.rangeChanged.connect(self._sync_more)
         self._update_rec_label()
 
         self._cards: list[OptionCard] = []
@@ -430,6 +594,7 @@ class QuizScreen(QWidget):
         for n in range(1, 10):
             QShortcut(QKeySequence(str(n)), self, activated=lambda i=n - 1: self._pick_option(i))
         QShortcut(QKeySequence(Qt.Key.Key_Left), self, activated=self._prev)
+        QShortcut(QKeySequence(Qt.Key.Key_Escape), self, activated=self.map_overlay.hide)
         QShortcut(QKeySequence(Qt.Key.Key_Right), self, activated=self._next_by_key)
 
     # ---------- повідомлення й стан
@@ -461,7 +626,11 @@ class QuizScreen(QWidget):
         return [i for i, q in enumerate(self.questions) if not self._is_answered(q)]
 
     def _refresh_map(self) -> None:
-        self.question_map.refresh([self._is_answered(q) for q in self.questions], self._flagged, self._index)
+        answered = [self._is_answered(q) for q in self.questions]
+        self.question_map.refresh(answered, self._flagged, self._index)
+        self.strip.refresh(answered, self._flagged, self._index)
+        total = len(answered)
+        self.btn_map.setText(f"Питання {self._index + 1} з {total}, без відповіді {total - sum(answered)}  ▴")
 
     def _toggle_flag(self) -> None:
         self._flagged ^= {self._index}
@@ -474,10 +643,11 @@ class QuizScreen(QWidget):
         self.btn_flag.setText("Позначено, повернуся" if flagged else "Повернутися пізніше")
 
     def _pick_option(self, index: int) -> None:
-        if not self._finished and index < len(self._cards):
+        if not self._finished and not self.map_overlay.isVisible() and index < len(self._cards):
             self._cards[index].button.click()
 
     def _go_to(self, index: int) -> None:
+        self.map_overlay.hide()
         if index != self._index:
             self._show_question(index)
 
@@ -551,14 +721,13 @@ class QuizScreen(QWidget):
         q = self.questions[index]
         self._current_q_start = datetime.now(timezone.utc)
 
-        total = len(self.questions)
         self.question_label.setText(q["text"] or "")
         kinds = {
-            "single": "одна правильна відповідь",
-            "multiple": "оберіть усі правильні відповіді",
-            "open": "впишіть відповідь",
+            "single": "Одна правильна відповідь",
+            "multiple": "Оберіть усі правильні відповіді",
+            "open": "Впишіть відповідь",
         }
-        meta = f"Питання {index + 1} з {total}: {kinds.get(q['qtype'], '')}"
+        meta = kinds.get(q["qtype"], "")
         if q.get("points"):
             meta += f". {_points_text(float(q['points']))}"
         self.meta_label.setText(meta)
@@ -578,7 +747,7 @@ class QuizScreen(QWidget):
         if q["qtype"] == "open":
             self._open_edit = QLineEdit()
             self._open_edit.setPlaceholderText("Ваша відповідь")
-            self._open_edit.setMinimumHeight(60)
+            self._open_edit.setMinimumHeight(52)
             self._open_edit.setText(saved)
             self._open_edit.textChanged.connect(lambda: self._save_current_answer())
             self.answers_layout.addWidget(self._open_edit)
@@ -586,12 +755,15 @@ class QuizScreen(QWidget):
         else:
             self._add_options(q, saved)
 
-        self._apply_font_size()
+        self.map_overlay.hide()
         self._sync_flag()
         self._refresh_map()
+        self._apply_font_size()
+        self.page_scroll.widget().layout().activate()
         self.page_scroll.verticalScrollBar().setValue(0)
+        self._seen_to_end = False
+        self._sync_more()
         self.btn_prev.setEnabled(index > 0)
-        self.btn_next.setText("Далі →" if index < total - 1 else "Завершити тест")
 
     def _add_options(self, q: dict, saved: str) -> None:
         opts = list(self.db.fetchall(
@@ -720,6 +892,9 @@ class QuizScreen(QWidget):
             self._next()
 
     def _next(self) -> None:
+        if self._has_unseen():
+            self._scroll_down()
+            return
         if self._index >= len(self.questions) - 1:
             self._confirm_finish()
             return
@@ -741,6 +916,7 @@ class QuizScreen(QWidget):
         return reply == Msg.StandardButton.Yes
 
     def _confirm_finish(self) -> None:
+        self.map_overlay.hide()
         dlg = FinishConfirm(self, self._unanswered(), sorted(self._flagged), can_jump=not self._no_return)
         self._ignore_focus = True
         try:

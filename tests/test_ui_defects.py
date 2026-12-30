@@ -632,3 +632,101 @@ def test_results_show_full_names_at_default_width(school, themed):
         assert table.columnWidth(0) >= table.fontMetrics().horizontalAdvance(text) + 12
     assert table.columnWidth(2) >= 76
     win.close()
+
+
+# ---------- Довгі питання: учасник має побачити весь текст
+
+LONG = "Вигаданий довгий варіант відповіді, у якому важливе кожне слово, бо варіанти схожі між собою. "
+
+
+def _settle():
+    for _ in range(4):
+        app.processEvents()
+        QTest.qWait(10)
+
+
+def _set_options(quiz, text, count):
+    qid = quiz.questions[0]["id"]
+    quiz.db.execute("DELETE FROM options WHERE question_id = ?", (qid,))
+    for i in range(count):
+        quiz.db.insert("options", {"question_id": qid, "text": f"{i} {text}", "is_correct": int(i == 0), "order_index": i})
+    quiz._option_order.clear()
+    quiz._show_question(0)
+    _settle()
+    assert len(quiz._cards) == count
+
+
+def _cut_lines(quiz):
+    labels = [quiz.question_label] + [c.label for c in quiz._cards]
+    return [x.text()[:20] for x in labels if x.height() < x.heightForWidth(x.width())]
+
+
+@pytest.mark.parametrize("size", [(1097, 617), (1280, 720), (1366, 768), (1920, 1080)])
+@pytest.mark.parametrize("repeat", [1, 4, 8, 20])
+def test_long_answers_are_never_cut(make_quiz, themed, size, repeat):
+    quiz = make_quiz()
+    ui_theme.attach(quiz)
+    quiz.resize(*size)
+    _set_options(quiz, LONG * repeat, 4)
+    assert _cut_lines(quiz) == []
+
+
+def test_text_shrinks_only_when_needed(make_quiz, themed):
+    quiz = make_quiz()
+    ui_theme.attach(quiz)
+    quiz.resize(1280, 720)
+    _set_options(quiz, "короткий", 4)
+    assert quiz._density == 0
+    _set_options(quiz, LONG * 6, 4)
+    assert quiz._density > 0
+    assert quiz.page_scroll.verticalScrollBar().maximum() == 0 and not quiz.btn_more.isVisible()
+
+
+def test_next_first_shows_the_rest_of_the_question(make_quiz, themed):
+    quiz = make_quiz()
+    ui_theme.attach(quiz)
+    quiz.resize(1280, 720)
+    _set_options(quiz, LONG * 20, 5)
+    assert quiz.btn_more.isVisible() and "5" in quiz.btn_more.text()
+    assert quiz.btn_next.text() == "Показати решту ↓"
+    for _ in range(20):
+        if quiz.btn_next.text() == "Далі →":
+            break
+        quiz._next()
+        _settle()
+        assert quiz._index == 0
+    assert not quiz.btn_more.isVisible() and quiz._hidden_options() == []
+    quiz._next()
+    assert quiz._index == 1
+
+
+def test_map_opens_over_question_and_closes(make_quiz, themed):
+    quiz = make_quiz()
+    ui_theme.attach(quiz)
+    assert not quiz.map_overlay.isVisible()
+    assert quiz.btn_map.text().startswith("Питання 1 з 2, без відповіді 2")
+    quiz.btn_map.click()
+    _settle()
+    assert quiz.map_overlay.isVisible() and quiz.question_map.btn_finish.isVisible()
+    quiz._pick_option(0)  # під картою варіанта не видно, тож цифра його не вибирає
+    assert quiz._unanswered() == [0, 1]
+    QTest.keyClick(quiz.window().windowHandle(), Qt.Key.Key_Escape)
+    assert not quiz.map_overlay.isVisible()
+    quiz.btn_map.click()
+    quiz.question_map.cells[1].click()
+    assert quiz._index == 1 and not quiz.map_overlay.isVisible()
+
+
+def test_map_fits_screen_with_hundreds_of_questions(themed):
+    from client.quiz_ui import QuestionMap
+
+    for width in (900, 1041, 1224):
+        panel = QuestionMap(300, lambda _i: None, lambda: None)
+        ui_theme.attach(panel)
+        panel.fit(width, 540)
+        panel.show()
+        _settle()
+        assert panel.width() <= width and panel.height() <= 540
+        area = panel._area
+        assert area.widget().width() <= area.viewport().width()  # крайні клітинки не обрізані
+        panel.close()
