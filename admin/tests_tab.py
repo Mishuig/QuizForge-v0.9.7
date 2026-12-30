@@ -48,6 +48,7 @@ class OptionRow(QWidget):
         self.correct_widget.setFixedWidth(24)
         
         self.text_edit = QLineEdit(text)
+        self.text_edit.setCursorPosition(0)  # довгий варіант видно з початку
         self.text_edit.setPlaceholderText("Текст варіанту")
         self.text_edit.setMinimumHeight(36)
         self.remove_btn = icon_button("x-mark", "Видалити варіант", kind="danger", size=18)

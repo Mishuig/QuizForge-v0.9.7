@@ -494,6 +494,9 @@ def test_buttons_are_visible_on_every_tab(school, themed):
     window.tests_tab._open_editor()
     app.processEvents()
     assert window.tests_tab.btn_add_q.visibleRegion().boundingRect().height() >= 30
+    window.resize(1000, 600)  # верхня панель не стискається й не обрізає логотип
+    app.processEvents()
+    assert window.centralWidget().layout().itemAt(0).widget().height() >= 72
     window.close()
 
 

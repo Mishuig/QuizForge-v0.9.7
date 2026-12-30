@@ -102,7 +102,12 @@ class FlowLayout(QLayout):
         self._do_layout(rect, False)
 
     def sizeHint(self):
-        return self.minimumSize()
+        """Усе в один рядок. Від ширини найвужчої кнопки Qt рахував би висоту, як у стовпчика."""
+        size = self.minimumSize()
+        widths = [i.sizeHint().width() for i in self._items if i.widget() and not i.widget().isHidden()]
+        m = self.contentsMargins()
+        size.setWidth(sum(widths) + self._spacing * max(0, len(widths) - 1) + m.left() + m.right())
+        return size
 
     def minimumSize(self):
         size = QSize()

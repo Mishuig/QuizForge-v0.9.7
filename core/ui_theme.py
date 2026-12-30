@@ -261,7 +261,12 @@ def logo_pixmap(name: str, size: int) -> QPixmap:
     pm = QPixmap(str(path))
     if pm.isNull():
         return pm
-    return pm.scaled(size, size, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+    # З урахуванням масштабу екрана Windows, інакше тонкі лінії логотипа розмиті
+    ratio = _state["app"].devicePixelRatio() if _state["app"] else 1.0
+    side = round(size * ratio)
+    pm = pm.scaled(side, side, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+    pm.setDevicePixelRatio(ratio)
+    return pm
 
 
 def repolish(widget: QWidget) -> None:
