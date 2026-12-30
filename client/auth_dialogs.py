@@ -229,7 +229,7 @@ class ConsentDialog(BaseAuthDialog):
         title.setObjectName("titleLabel")
         self.root.addWidget(title)
         
-        info = QLabel(f"Учасник: {student.get('name', '')}\nТест: {test_title}")
+        info = QLabel(f"Учасник: {student.get('full_name', '')}\nТест: {test_title}")
         info.setObjectName("subtitleLabel")
         self.root.addWidget(info)
         

@@ -164,6 +164,11 @@ QPushButton#primaryButton:hover {
 }
 QPushButton#dangerButton { color: @ERR_FG@; }
 QPushButton#dangerButton:hover { background-color: @ERR_HOVER@; border-color: @ERR_ACCENT@; }
+QPushButton:disabled, QPushButton#primaryButton:disabled, QPushButton#dangerButton:disabled {
+    background-color: @BG@;
+    border-color: @BORDER@;
+    color: @DISABLED@;
+}
 
 /* ---------- Іконкові кнопки ---------- */
 QPushButton#iconBtn {
@@ -222,7 +227,7 @@ QListWidget {
 }
 QListWidget::item { padding: 8px 10px; border-radius: 6px; }
 QListWidget::item:hover { background-color: @ROW_HOVER@; }
-QListWidget::item:selected { background-color: @SELECT@; }
+QListWidget::item:selected { background-color: @SELECT@; color: @TEXT@; }
 
 /* ---------- Скрол (консистентний) ---------- */
 QScrollBar:vertical {

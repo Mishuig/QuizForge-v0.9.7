@@ -7,7 +7,7 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timezone
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import (
     QCheckBox, QRadioButton, QButtonGroup, QComboBox, QDialog, QDoubleSpinBox, QFileDialog,
     QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
@@ -100,6 +100,9 @@ class TestsTab(QWidget):
         self._current_question_id = None
         self._option_rows = []
         self._radio_group = None
+        # Стан редактора після завантаження чи збереження. Відмінність від нього = незбережені правки
+        self._saved_question = None
+        self._saved_props = None
         self._build_ui()
         self._load_tests()
 
@@ -328,7 +331,72 @@ class TestsTab(QWidget):
         except RuntimeError:
             pass
 
-    def _load_tests(self):
+    # ---------- Незбережені правки
+
+    def _props_state(self):
+        return (self.title_edit.text().strip(), self.time_spin.value(), self.pass_spin.value(),
+                self.shuffle_q_cb.isChecked(), self.shuffle_o_cb.isChecked())
+
+    def _question_state(self):
+        options = [data for data in (r.get_data() for r in self._option_rows) if data[0]]
+        return (self.q_text.toPlainText().strip(), self.q_type.currentData(), self.q_points.value(),
+                self.open_answers_edit.text().strip(), options)
+
+    def _question_dirty(self) -> bool:
+        return self._current_question_id is not None and self._question_state() != self._saved_question
+
+    def _props_dirty(self) -> bool:
+        return self._current_test_id is not None and self._props_state() != self._saved_props
+
+    def confirm_leave(self, include_props: bool = True) -> bool:
+        """Питає про незбережені правки. False — залишитися в редакторі."""
+        question = self._question_dirty()
+        props = include_props and self._props_dirty()
+        if not question and not props:
+            return True
+        what = "питанні та властивостях тесту" if question and props else "питанні" if question else "властивостях тесту"
+        choice = Msg.choice(self, "Незбережені зміни", f"У {what} є незбережені зміни.",
+                            ["Зберегти", "Не зберігати"])
+        if choice == -1:
+            return False
+        if choice == 0:
+            if question and not self._write_question():
+                return False
+            if props:
+                self._write_props()
+        else:
+            if question:
+                self._load_question(self._current_question_id)
+            if props:
+                self._load_test_props(self._current_test_id)
+        return True
+
+    @staticmethod
+    def _select_by_id(list_widget, item_id) -> None:
+        for i in range(list_widget.count()):
+            if list_widget.item(i).data(Qt.ItemDataRole.UserRole) == item_id:
+                list_widget.setCurrentRow(i)
+                return
+
+    def _ask_then_switch(self, list_widget, old_id, new_id, include_props) -> None:
+        """Повертає виділення на місце, питає про правки й лише тоді переходить."""
+        blocked = list_widget.blockSignals(True)
+        self._select_by_id(list_widget, old_id)
+        list_widget.blockSignals(blocked)
+        if self.confirm_leave(include_props):
+            self._select_by_id(list_widget, new_id)
+
+    def _load_tests(self, select_id=None):
+        """Перечитує список. select_id лишається виділеним, редактор не змінюється."""
+        blocked = self.tests_list.blockSignals(True)
+        try:
+            self._fill_tests()
+            if select_id is not None:
+                self._select_by_id(self.tests_list, select_id)
+        finally:
+            self.tests_list.blockSignals(blocked)
+
+    def _fill_tests(self):
         self.tests_list.clear()
         rows = self.db.fetchall("SELECT id, title FROM tests ORDER BY title")
         for row in rows:
@@ -341,8 +409,14 @@ class TestsTab(QWidget):
             self._current_test_id = None
             self._set_editor_enabled(False)
             self.questions_list.clear()
+            self._clear_question_editor()
             return
         test_id = current.data(Qt.ItemDataRole.UserRole)
+        if test_id != self._current_test_id and (self._question_dirty() or self._props_dirty()):
+            # Після обробки кліку, інакше список сам виділить новий рядок
+            old_id = self._current_test_id
+            QTimer.singleShot(0, lambda: self._ask_then_switch(self.tests_list, old_id, test_id, True))
+            return
         self._current_test_id = test_id
         self._set_editor_enabled(True)
         self._load_test_props(test_id)
@@ -358,17 +432,17 @@ class TestsTab(QWidget):
         self.shuffle_q_cb.setChecked(bool(row["shuffle_questions"]))
         self.shuffle_o_cb.setChecked(bool(row["shuffle_options"]))
         self.pass_spin.setValue(float(row["pass_percent"] or 0))
+        self._saved_props = self._props_state()
 
     def _new_test(self):
+        if not self.confirm_leave():
+            return
         title, ok = Msg.getText(self, "Новий тест", "Назва:")
         if not ok or not title.strip():
             return
         tid = self.db.insert("tests", {"title": title.strip(), "time_limit_minutes": 60, "created_at": _utc_now()})
         self._load_tests()
-        for i in range(self.tests_list.count()):
-            if self.tests_list.item(i).data(Qt.ItemDataRole.UserRole) == tid:
-                self.tests_list.setCurrentRow(i)
-                break
+        self._select_by_id(self.tests_list, tid)
 
     def _delete_test(self):
         if not self._current_test_id:
@@ -376,12 +450,14 @@ class TestsTab(QWidget):
         if Msg.question(self, "Видалити", "Видалити тест?") != Msg.StandardButton.Yes:
             return
         self.db.execute("DELETE FROM tests WHERE id = ?", (self._current_test_id,))
-        self._current_test_id = None
         self._load_tests()
+        self._on_test_selected(None, None)
 
     def _save_test_props(self):
-        if not self._current_test_id:
-            return
+        if self._current_test_id:
+            self._write_props()
+
+    def _write_props(self):
         self.db.update("tests", {
             "title": self.title_edit.text().strip(),
             "time_limit_minutes": self.time_spin.value(),
@@ -389,15 +465,29 @@ class TestsTab(QWidget):
             "shuffle_options": int(self.shuffle_o_cb.isChecked()),
             "pass_percent": self.pass_spin.value() or None,
         }, "id = ?", (self._current_test_id,))
-        self._load_tests()
+        self._saved_props = self._props_state()
+        self._load_tests(self._current_test_id)
 
-    def _load_questions(self, test_id):
+    @staticmethod
+    def _question_label(index, text) -> str:
+        return f"{index + 1}. {text[:30]}..." if len(text) > 30 else f"{index + 1}. {text}"
+
+    def _load_questions(self, test_id, select_id=None):
+        """Перечитує список. select_id лишається виділеним, редактор не змінюється."""
+        blocked = self.questions_list.blockSignals(True)
+        try:
+            self._fill_questions(test_id)
+            if select_id is not None:
+                self._select_by_id(self.questions_list, select_id)
+        finally:
+            self.questions_list.blockSignals(blocked)
+
+    def _fill_questions(self, test_id):
         self.questions_list.clear()
         rows = self.db.fetchall("SELECT id, text FROM questions WHERE test_id = ? ORDER BY order_index", (test_id,))
         for i, row in enumerate(rows):
             text = row["text"]
-            display = f"{i+1}. {text[:30]}..." if len(text) > 30 else f"{i+1}. {text}"
-            item = QListWidgetItem(display)
+            item = QListWidgetItem(self._question_label(i, text))
             item.setData(Qt.ItemDataRole.UserRole, row["id"])
             item.setToolTip(text)
             self.questions_list.addItem(item)
@@ -408,6 +498,10 @@ class TestsTab(QWidget):
             self._clear_question_editor()
             return
         qid = current.data(Qt.ItemDataRole.UserRole)
+        if qid != self._current_question_id and self._question_dirty():
+            old_id = self._current_question_id
+            QTimer.singleShot(0, lambda: self._ask_then_switch(self.questions_list, old_id, qid, False))
+            return
         self._current_question_id = qid
         self._load_question(qid)
 
@@ -425,6 +519,7 @@ class TestsTab(QWidget):
         opts = self.db.fetchall("SELECT * FROM options WHERE question_id = ? ORDER BY id", (qid,))
         for o in opts:
             self._add_option_row(o["text"], bool(o["is_correct"]))
+        self._saved_question = self._question_state()
 
     def _clear_question_editor(self):
         self.q_text.clear()
@@ -531,7 +626,7 @@ class TestsTab(QWidget):
             logger.warning("Помилка при перестворенні варіантів")
 
     def _add_question(self):
-        if not self._current_test_id:
+        if not self._current_test_id or not self.confirm_leave(include_props=False):
             return
         self.db.insert("questions", {
             "test_id": self._current_test_id,
@@ -566,8 +661,7 @@ class TestsTab(QWidget):
             return
         self.db.execute("UPDATE questions SET order_index = ? WHERE id = ?", (new_row, current_id))
         self.db.execute("UPDATE questions SET order_index = ? WHERE id = ?", (current_row, swap_id))
-        self._load_questions(self._current_test_id)
-        self.questions_list.setCurrentRow(new_row)
+        self._load_questions(self._current_test_id, select_id=current_id)
 
     def _question_error(self) -> str:
         """Чому питання не можна зберегти, або порожній рядок."""
@@ -582,12 +676,14 @@ class TestsTab(QWidget):
         return ""
 
     def _save_question(self):
-        if not self._current_question_id:
-            return
+        if self._current_question_id and self._write_question():
+            Msg.information(self, "Збережено", "Питання збережено.")
+
+    def _write_question(self) -> bool:
         error = self._question_error()
         if error:
             Msg.warning(self, "Питання не збережено", error)
-            return
+            return False
         is_open = self.q_type.currentData() == QuestionType.OPEN.value
         self.db.update("questions", {
             "text": self.q_text.toPlainText().strip(),
@@ -600,8 +696,9 @@ class TestsTab(QWidget):
             text, correct = row.get_data()
             if text:
                 self.db.insert("options", {"question_id": self._current_question_id, "text": text, "is_correct": int(correct)})
-        self._load_questions(self._current_test_id)
-        Msg.information(self, "Збережено", "Питання збережено.")
+        self._saved_question = self._question_state()
+        self._load_questions(self._current_test_id, select_id=self._current_question_id)
+        return True
 
     def _import_excel(self):
         path, _ = QFileDialog.getOpenFileName(self, "Імпорт", "", "Excel (*.xlsx)")
@@ -634,7 +731,7 @@ class TestsTab(QWidget):
                     for opt in qdata.get("options", []):
                         opt["question_id"] = qid
                         self.db.insert("options", opt)
-            self._load_tests()
+            self._load_tests(self._current_test_id)
             Msg.information(self, "Імпорт", f"Імпортовано {len(result.questions)} питань.")
         except Exception as exc:
             Msg.critical(self, "Помилка", str(exc))

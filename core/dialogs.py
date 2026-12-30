@@ -226,7 +226,8 @@ class Msg:
     )
 
     @staticmethod
-    def _exec(parent, kind, title, text, buttons, default, labels) -> "QMessageBox.StandardButton":
+    def _exec(parent, kind, title, text, buttons, default, labels, primary=None) -> "QMessageBox.StandardButton":
+        """primary — яку кнопку виділити. Без нього виділено кнопку згоди, з ним решта згод позначені як небезпечні."""
         dlg = ThemedDialog(parent, title, kind=kind, min_width=420, max_width=600)
         dlg.add_text(text)
         chosen: list = []
@@ -242,7 +243,8 @@ class Msg:
             dlg.add_button(
                 label,
                 accept=is_accept,
-                primary=is_accept,
+                primary=(std == primary) if primary is not None else is_accept,
+                danger=primary is not None and is_accept,
                 key=std,
                 default=is_default,
                 callback=(lambda s=std, a=is_accept: (chosen.append(s), dlg.accept() if a else dlg.reject())),
@@ -280,8 +282,8 @@ class Msg:
         return Msg._exec(parent, "critical", title, text, buttons, default, Msg._labels(None, None, ok_text, None))
 
     @staticmethod
-    def question(parent, title, text, buttons=SB.Yes | SB.No, default=SB.NoButton, *, yes_text=None, no_text=None):
-        return Msg._exec(parent, "question", title, text, buttons, default, Msg._labels(yes_text, no_text, None, None))
+    def question(parent, title, text, buttons=SB.Yes | SB.No, default=SB.NoButton, *, yes_text=None, no_text=None, primary=None):
+        return Msg._exec(parent, "question", title, text, buttons, default, Msg._labels(yes_text, no_text, None, None), primary)
 
     @staticmethod
     def choice(parent, title: str, text: str, choices: list[str], cancel_text: str = "Скасувати") -> int:

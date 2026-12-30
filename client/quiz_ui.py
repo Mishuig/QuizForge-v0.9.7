@@ -54,9 +54,32 @@ def _adaptive_font_size(text_len: int, is_question: bool = False) -> int:
     return 13
 
 
+class OptionCard(QWidget):
+    """Картка варіанта: клік у будь-якому місці вибирає відповідь."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.button: QRadioButton | QCheckBox | None = None
+        # Без цього Qt не малює фон і рамку з QSS для підкласу QWidget
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def mousePressEvent(self, event) -> None:
+        # Прийнята подія гарантує, що відпускання кнопки теж прийде сюди
+        event.setAccepted(event.button() == Qt.MouseButton.LeftButton)
+
+    def mouseReleaseEvent(self, event) -> None:
+        if (
+            event.button() == Qt.MouseButton.LeftButton
+            and self.button is not None
+            and self.rect().contains(event.position().toPoint())
+        ):
+            self.button.click()
+
+
 def _create_option_widget(text: str, option_id: int, is_radio: bool):
     """Створює віджет варіанту з підтримкою довгого тексту та адаптивним шрифтом."""
-    container = QWidget()
+    container = OptionCard()
     layout = QHBoxLayout(container)
     layout.setContentsMargins(8, 6, 8, 6)
     layout.setSpacing(10)
@@ -66,6 +89,7 @@ def _create_option_widget(text: str, option_id: int, is_radio: bool):
         btn = QRadioButton()
     else:
         btn = QCheckBox()
+    container.button = btn
     btn.setProperty("option_id", option_id)
     btn.setCursor(Qt.CursorShape.PointingHandCursor)
     layout.addWidget(btn, 0, Qt.AlignmentFlag.AlignTop)
@@ -141,6 +165,7 @@ class QuizScreen(QWidget):
         self._index = 0
         self._answers: dict[int, str] = {}  # question_id → selected JSON/text
         self._question_seconds: dict[int, int] = {}  # question_id → seconds
+        self._option_order: dict[int, list[int]] = {}  # question_id → порядок варіантів на всю спробу
         self._current_q_start: datetime | None = None
         self._finished = False
 
@@ -473,7 +498,7 @@ class QuizScreen(QWidget):
                 )
             )
             if self.test.get("shuffle_options"):
-                random.shuffle(opts)
+                opts = self._shuffled_once(q["id"], opts)
 
             try:
                 selected_ids = set(json.loads(saved or "[]"))
@@ -503,6 +528,15 @@ class QuizScreen(QWidget):
         self._apply_font_size()
         self.btn_prev.setEnabled(index > 0)
         self.btn_next.setEnabled(index < total - 1)
+
+    def _shuffled_once(self, question_id: int, opts: list) -> list:
+        """Перемішує варіанти один раз: після повернення до питання порядок той самий."""
+        if question_id not in self._option_order:
+            ids = [o["id"] for o in opts]
+            random.shuffle(ids)
+            self._option_order[question_id] = ids
+        by_id = {o["id"]: o for o in opts}
+        return [by_id[i] for i in self._option_order[question_id] if i in by_id]
 
     def _collect_answer(self) -> str:
         q = self.questions[self._index]
@@ -752,6 +786,7 @@ class QuizScreen(QWidget):
                 Msg.StandardButton.No,
                 yes_text="Завершити",
                 no_text="Продовжити",
+                primary=Msg.StandardButton.No,
             )
             # Перейменовуємо кнопки через setButtonText якщо можливо
             # (стандартні Yes/No залишаємо, текст у повідомленні пояснює)

@@ -179,6 +179,12 @@ class MainWindow(QMainWindow):
         elif index == 2:
             self.results_tab.reload()
 
+    def closeEvent(self, event):
+        if self.tests_tab.confirm_leave():
+            event.accept()
+        else:
+            event.ignore()
+
     def resizeEvent(self, event):
         super().resizeEvent(event)
         width = self.width()

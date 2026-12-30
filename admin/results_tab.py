@@ -153,6 +153,7 @@ class ResultsTab(QWidget):
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        self.table.horizontalHeader().setSectionResizeMode(7, QHeaderView.ResizeMode.ResizeToContents)
         self.table.verticalHeader().setVisible(False)
         self.table.doubleClicked.connect(self._show_details)
         root.addWidget(self.table, stretch=1)
@@ -177,6 +178,7 @@ class ResultsTab(QWidget):
     def reload(self):
         rows = self.db.fetchall("""
             SELECT a.id, a.score, a.max_score, a.percent, a.status, a.report_sent, a.report_path,
+                   a.start_time, a.end_time,
                    s.full_name, s.email, t.title AS test_title,
                    (SELECT COUNT(*) FROM violations v WHERE v.attempt_id = a.id) AS vcount
             FROM attempts a JOIN students s ON s.id = a.student_id JOIN tests t ON t.id = a.test_id
@@ -195,7 +197,8 @@ class ResultsTab(QWidget):
             pkind = "ok" if pct >= 70 else "warn" if pct >= 50 else "bad"
             self.table.setItem(i, 3, colored_item(f"{r.get('score') or 0:g}/{r.get('max_score') or 0:g}", pkind))
             self.table.setItem(i, 4, colored_item(f"{pct:g}%", pkind))
-            self.table.setItem(i, 5, QTableWidgetItem("—"))
+            start, end = r.get("start_time"), r.get("end_time")
+            self.table.setItem(i, 5, QTableWidgetItem(_fmt_duration(start, end) if start and end else "—"))
             vc = int(r.get("vcount") or 0)
             self.table.setItem(i, 6, colored_item(str(vc), "muted" if vc == 0 else "bad"))
             st = STATUS_UA.get(r.get("status") or "", "")
